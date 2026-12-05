@@ -17,8 +17,8 @@ function ContactSection({ showCtaBanner = true }) {
   const [formData, setFormData] = useState({ name: "", email: "", message: "" });
 
   const isFormValid =
-    formData.email.includes("@") &&
-    formData.email.includes(".") &&
+    formData.name.trim().length > 0 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
     formData.message.trim().length >= 6;
 
   async function handleSubmit(e) {
@@ -44,8 +44,8 @@ function ContactSection({ showCtaBanner = true }) {
       } else {
         throw new Error(data.message || "Failed to send message");
       }
-    } catch (error) {
-      const msg = error.message || "Failed to send message. Please try again.";
+    } catch {
+      const msg = t("contact.sendFailed");
       setFormError(msg);
       toast.error(msg);
     } finally {
@@ -76,14 +76,18 @@ function ContactSection({ showCtaBanner = true }) {
                   <Mail className="w-4 h-4 text-[#1E3A8A] mt-0.5 shrink-0" />
                   <div>
                     <p className="font-medium text-slate-900">{t("contact.emailLabel")}</p>
-                    <p className="text-slate-600">support@digitalequb.com</p>
+                    <a href="mailto:support@digitalequb.com" className="text-slate-600 underline-offset-4 hover:text-[#1E3A8A] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-offset-2">
+                      support@digitalequb.com
+                    </a>
                   </div>
                 </div>
                 <div className="py-4 flex items-start gap-3">
                   <Phone className="w-4 h-4 text-[#1E3A8A] mt-0.5 shrink-0" />
                   <div>
                     <p className="font-medium text-slate-900">{t("contact.phoneLabel")}</p>
-                    <p className="text-slate-600">+251 972 467 962</p>
+                    <a href="tel:+251972467962" className="text-slate-600 underline-offset-4 hover:text-[#1E3A8A] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A] focus-visible:ring-offset-2">
+                      +251 972 467 962
+                    </a>
                   </div>
                 </div>
                 <div className="py-4 flex items-start gap-3">
@@ -98,12 +102,10 @@ function ContactSection({ showCtaBanner = true }) {
                   <div className="w-full space-y-1">
                     <p className="font-medium text-slate-900">{t("contact.hoursLabel")}</p>
                     <div className="flex justify-between gap-2 text-slate-600">
-                      <span>{t("contact.monFri")}</span>
-                      <span className="font-medium text-slate-800">9:00 AM – 6:00 PM EAT</span>
+                      <span className="font-medium text-slate-800">{t("contact.monFri")}</span>
                     </div>
                     <div className="flex justify-between gap-2 text-slate-600">
-                      <span>{t("contact.saturday")}</span>
-                      <span className="font-medium text-slate-800">10:00 AM – 2:00 PM EAT</span>
+                      <span className="font-medium text-slate-800">{t("contact.saturday")}</span>
                     </div>
                   </div>
                 </div>
@@ -152,7 +154,7 @@ function ContactSection({ showCtaBanner = true }) {
                       <Input
                         id="contact-email"
                         type="email"
-                        placeholder="you@example.com"
+                        placeholder={t("contact.emailPlaceholder")}
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         className="h-11 bg-white border-slate-200"

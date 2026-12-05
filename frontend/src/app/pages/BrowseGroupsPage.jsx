@@ -63,13 +63,13 @@ export function BrowseGroupsPage() {
       setGroups(response.groups || []);
     } catch (err) {
       if (err?.name !== "AbortError") {
-        setError(err.message || "Unable to load Equb groups.");
+        setError(t("groups.loadFailed"));
         setGroups([]);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -112,9 +112,9 @@ export function BrowseGroupsPage() {
             : g
         )
       );
-      toast.success("Successfully joined the Equb group");
-    } catch (err) {
-      toast.error(err.message || "Could not join group");
+      toast.success(t("groups.joinSuccess"));
+    } catch {
+      toast.error(t("groups.joinFailed"));
     } finally {
       setJoiningGroupId(null);
     }
@@ -125,15 +125,15 @@ export function BrowseGroupsPage() {
     const contributionAmount = Number(newGroup.contributionAmount);
     const maxMembers = Number(newGroup.maxMembers);
     if (!newGroup.name.trim()) {
-      toast.error("Please enter a group name.");
+      toast.error(t("groups.groupNameRequired"));
       return;
     }
     if (!Number.isFinite(contributionAmount) || contributionAmount <= 0) {
-      toast.error("Contribution amount must be greater than 0.");
+      toast.error(t("groups.contributionPositive"));
       return;
     }
     if (!Number.isInteger(maxMembers) || maxMembers < 2) {
-      toast.error("Maximum members must be at least 2.");
+      toast.error(t("groups.maxMembersMin"));
       return;
     }
 
@@ -175,9 +175,9 @@ export function BrowseGroupsPage() {
         winnerSelectionMode: "random",
       });
       setIsCreateModalOpen(false);
-      toast.success("Equb group created");
-    } catch (err) {
-      toast.error(err.message || "Failed to create Equb group");
+      toast.success(t("groups.groupCreated"));
+    } catch {
+      toast.error(t("groups.createFailed"));
     } finally {
       setIsSaving(false);
     }
@@ -210,7 +210,7 @@ export function BrowseGroupsPage() {
                 <Label htmlFor="groupName">{t("groups.groupName")}</Label>
                 <Input
                   id="groupName"
-                  placeholder="e.g. Bole Tech Monthly Equb"
+                  placeholder={t("groups.groupNamePlaceholder")}
                   value={newGroup.name}
                   onChange={(e) => setNewGroup({ ...newGroup, name: e.target.value })}
                   required
@@ -222,7 +222,7 @@ export function BrowseGroupsPage() {
                 <Textarea
                   id="groupDesc"
                   rows={2}
-                  placeholder="Purpose or circle rules..."
+                  placeholder={t("groups.descriptionPlaceholder")}
                   value={newGroup.description}
                   onChange={(e) => setNewGroup({ ...newGroup, description: e.target.value })}
                 />
@@ -235,7 +235,7 @@ export function BrowseGroupsPage() {
                     id="contribution"
                     type="number"
                     min="1"
-                    placeholder="500"
+                    placeholder={t("groups.contributionPlaceholder")}
                     value={newGroup.contributionAmount}
                     onChange={(e) => setNewGroup({ ...newGroup, contributionAmount: e.target.value })}
                     required
@@ -247,7 +247,7 @@ export function BrowseGroupsPage() {
                     id="maxMembers"
                     type="number"
                     min="2"
-                    placeholder="10"
+                    placeholder={t("groups.maxMembersPlaceholder")}
                     value={newGroup.maxMembers}
                     onChange={(e) => setNewGroup({ ...newGroup, maxMembers: e.target.value })}
                     required

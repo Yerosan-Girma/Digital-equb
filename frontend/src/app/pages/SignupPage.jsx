@@ -61,11 +61,11 @@ function SignupContent() {
         throw new Error("No Google credential returned");
       }
       const payload = await loginWithGoogle(response.credential);
-      toast.success("Account ready");
+      toast.success(t("auth.accountReady"));
       navigate(payload?.user?.isAdmin ? "/admin" : "/dashboard", { replace: true });
-    } catch (error) {
+    } catch {
       setGoogleError(true);
-      const msg = error.message || "Google signup failed. Please use email signup.";
+      const msg = t("auth.googleSignupFailed");
       setErrorMessage(msg);
       toast.error(msg);
     }
@@ -73,7 +73,7 @@ function SignupContent() {
 
   function handleGoogleError() {
     setGoogleError(true);
-    setErrorMessage("Google signup is unavailable right now. Please sign up with email below.");
+    setErrorMessage(t("auth.googleSignupUnavailable"));
   }
 
   async function handleSignup(event) {
@@ -81,12 +81,12 @@ function SignupContent() {
     setErrorMessage("");
 
     if (formData.password.length < 6) {
-      setErrorMessage("Password must be at least 6 characters.");
+      setErrorMessage(t("auth.passwordMinCharsError"));
       return;
     }
 
     if (formData.password !== formData.confirmPassword) {
-      setErrorMessage("Passwords do not match.");
+      setErrorMessage(t("auth.passwordMismatchError"));
       return;
     }
 
@@ -98,10 +98,10 @@ function SignupContent() {
         phone: formData.phone.trim(),
         password: formData.password,
       });
-      toast.success("Welcome to Digital Equb!");
+      toast.success(t("auth.welcome"));
       navigate("/dashboard", { replace: true });
-    } catch (error) {
-      const msg = error.message || "Could not create account. Please check your details.";
+    } catch {
+      const msg = t("auth.signupFailed");
       setErrorMessage(msg);
       toast.error(msg);
     } finally {
@@ -114,7 +114,7 @@ function SignupContent() {
       <div className="hidden lg:block lg:col-span-5 relative bg-[#0F172A] overflow-hidden">
         <img
           src="/images/equb-auth.jpg"
-          alt="Ethiopian community Equb coordinators verifying mobile payments and savings ledger"
+          alt={t("auth.imageAlt")}
           width={780}
           height={1040}
           loading="lazy"
@@ -199,7 +199,7 @@ function SignupContent() {
                   <Input
                     id="fullName"
                     autoComplete="name"
-                    placeholder="Abebe Bekele"
+                    placeholder={t("auth.fullNamePlaceholder")}
                     value={formData.fullName}
                     onChange={handleChange}
                     required
@@ -218,7 +218,7 @@ function SignupContent() {
                     id="email"
                     type="email"
                     autoComplete="email"
-                    placeholder="you@example.com"
+                    placeholder={t("auth.emailPlaceholder")}
                     value={formData.email}
                     onChange={handleChange}
                     required
@@ -238,7 +238,7 @@ function SignupContent() {
                   id="phone"
                   type="tel"
                   autoComplete="tel"
-                  placeholder="+251 91 234 5678"
+                  placeholder={t("auth.phonePlaceholder")}
                   value={formData.phone}
                   onChange={handleChange}
                   required
@@ -266,7 +266,7 @@ function SignupContent() {
                   />
                   <button
                     type="button"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
                     onClick={() => setShowPassword((prev) => !prev)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1"
                   >
@@ -310,11 +310,11 @@ function SignupContent() {
 
           <p className="mt-6 text-center text-xs text-slate-600">
             {t("auth.agreePrefix")}{" "}
-            <Link to="/terms" className="hover:text-slate-900 underline">
+            <Link to="/legal/terms" className="hover:text-slate-900 underline">
               {t("footer.termsOfService")}
             </Link>{" "}
             {t("auth.and")}{" "}
-            <Link to="/privacy" className="hover:text-slate-900 underline">
+            <Link to="/legal/privacy" className="hover:text-slate-900 underline">
               {t("footer.privacyPolicy")}
             </Link>
             .

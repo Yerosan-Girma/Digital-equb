@@ -53,11 +53,11 @@ function LoginContent() {
     setSubmitting(true);
     try {
       const payload = await login(email.trim(), password);
-      toast.success("Signed in successfully");
+      toast.success(t("auth.signedIn"));
       const target = payload?.user?.isAdmin ? "/admin" : location.state?.from || "/dashboard";
       navigate(target, { replace: true });
-    } catch (error) {
-      const msg = error.message || "Unable to sign in. Check your email and password.";
+    } catch {
+      const msg = t("auth.loginFailed");
       setErrorMessage(msg);
       toast.error(msg);
     } finally {
@@ -72,12 +72,12 @@ function LoginContent() {
         throw new Error("No Google credential returned");
       }
       const payload = await loginWithGoogle(response.credential);
-      toast.success("Signed in with Google");
+      toast.success(t("auth.googleSignedIn"));
       const target = payload?.user?.isAdmin ? "/admin" : location.state?.from || "/dashboard";
       navigate(target, { replace: true });
-    } catch (error) {
+    } catch {
       setGoogleError(true);
-      const msg = error.message || "Google sign-in failed. Try email and password instead.";
+      const msg = t("auth.googleLoginFailed");
       setErrorMessage(msg);
       toast.error(msg);
     }
@@ -85,7 +85,7 @@ function LoginContent() {
 
   function handleGoogleError() {
     setGoogleError(true);
-    setErrorMessage("Google sign-in is unavailable right now. Please sign in with email and password.");
+    setErrorMessage(t("auth.googleLoginUnavailable"));
   }
 
   return (
@@ -93,7 +93,7 @@ function LoginContent() {
       <div className="hidden lg:block lg:col-span-5 relative bg-[#0F172A] overflow-hidden">
         <img
           src="/images/equb-auth.jpg"
-          alt="Ethiopian community Equb coordinators verifying mobile payments and savings ledger"
+          alt={t("auth.imageAlt")}
           width={780}
           height={1040}
           loading="lazy"
@@ -178,7 +178,7 @@ function LoginContent() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="you@example.com"
+                  placeholder={t("auth.emailPlaceholder")}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -188,14 +188,9 @@ function LoginContent() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="password" className="text-sm font-medium text-slate-700">
-                  {t("auth.passwordLabel")}
-                </Label>
-                <Link to="/forgot-password" className="text-xs font-medium text-[#1E3A8A] hover:underline">
-                  {t("auth.forgotPassword")}
-                </Link>
-              </div>
+              <Label htmlFor="password" className="text-sm font-medium text-slate-700">
+                {t("auth.passwordLabel")}
+              </Label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
@@ -210,7 +205,7 @@ function LoginContent() {
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? t("common.hidePassword") : t("common.showPassword")}
                   onClick={() => setShowPassword((prev) => !prev)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1"
                 >
@@ -237,7 +232,7 @@ function LoginContent() {
 
           <p className="mt-6 text-center text-xs text-slate-600">
             {t("auth.securityNote")} &middot;{" "}
-            <Link to="/security" className="hover:text-slate-900 underline">
+            <Link to="/legal/security" className="hover:text-slate-900 underline">
               {t("auth.securityDetails")}
             </Link>
           </p>

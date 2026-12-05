@@ -3,13 +3,13 @@ import { ArrowRight } from "lucide-react";
 import { Navbar } from "../components/Navbar";
 import { PageHeaderBanner } from "../components/sections/PageHeaderBanner";
 import { Button } from "../components/ui/button";
-import TrustSection from "../components/sections/TrustSection";
 import FooterSection from "../components/sections/FooterSection";
 import { useI18n } from "../providers/I18nProvider";
 
 export function AboutPage() {
   const { t } = useI18n();
-  const pillars = t("about.pillars") || [];
+  const rawPillars = t("about.pillars");
+  const pillars = Array.isArray(rawPillars) ? rawPillars : [];
 
   return (
     <div className="min-h-screen flex flex-col bg-white">
@@ -50,7 +50,7 @@ export function AboutPage() {
                 <div className="overflow-hidden rounded-2xl ring-1 ring-slate-200 bg-slate-900">
                   <img
                     src="/images/equb-auth.jpg"
-                    alt="Two Ethiopian Equb coordinators reviewing mobile records and group savings ledger"
+                    alt={t("about.imageAlt")}
                     width={780}
                     height={1040}
                     loading="lazy"
@@ -62,17 +62,16 @@ export function AboutPage() {
             </div>
 
             <div className="grid md:grid-cols-3 gap-8 mt-12 pt-10 border-t border-slate-200">
-              {pillars.map((pillar) => (
-                <div key={pillar.title}>
-                  <h3 className="text-base font-semibold text-slate-900 mb-2">{pillar.title}</h3>
-                  <p className="text-sm text-slate-600 leading-relaxed">{pillar.body}</p>
-                </div>
+              {pillars.map((pillar, index) => (
+                <article key={pillar.title} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <p className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#1E3A8A]">0{index + 1}</p>
+                  <h3 className="mb-2 text-base font-semibold text-slate-900">{pillar.title}</h3>
+                  <p className="text-sm leading-relaxed text-slate-600">{pillar.body}</p>
+                </article>
               ))}
             </div>
           </div>
         </section>
-
-        <TrustSection />
       </main>
       <FooterSection />
     </div>

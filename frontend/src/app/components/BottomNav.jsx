@@ -15,7 +15,7 @@ export function BottomNav() {
 
   return (
     <nav
-      aria-label="Mobile Navigation"
+      aria-label={t("workspace.memberWorkspace")}
       className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-40 pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-4">

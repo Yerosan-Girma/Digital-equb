@@ -118,7 +118,7 @@ export function TopBar() {
               className="flex items-center gap-1.5 border-slate-200 text-slate-700 h-9 px-2.5"
             >
               <Shield className="w-4 h-4 text-[#1E3A8A]" />
-              <span className="hidden lg:inline">Admin</span>
+              <span className="hidden lg:inline">{t("common.admin")}</span>
             </Button>
           )}
 
@@ -199,7 +199,7 @@ export function TopBar() {
             <Avatar className="w-8 h-8 border border-slate-200">
               <AvatarImage
                 src={getOptimizedAvatarUrl(user?.avatar_url || user?.avatar || "", 64)}
-                alt={user?.full_name || "Member"}
+                alt={user?.full_name || t("admin.ui.member")}
                 width={32}
                 height={32}
                 loading="lazy"
@@ -211,7 +211,7 @@ export function TopBar() {
             </Avatar>
             <div className="hidden lg:block text-left leading-tight">
               <p className="text-xs font-semibold text-slate-900 truncate max-w-[140px]">
-                {user?.full_name || "Member"}
+                {user?.full_name || t("admin.ui.member")}
               </p>
               <p className="text-[11px] text-slate-500 truncate max-w-[140px]">
                 {user?.email}

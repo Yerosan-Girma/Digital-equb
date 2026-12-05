@@ -90,16 +90,16 @@ const AdminDashboardPage = () => {
           scheduledPayouts: Number(data.payout_stats?.scheduled_payouts || 0),
         });
       } else {
-        setError(response.message || 'Failed to load dashboard statistics');
+        setError(t('admin.messages.dashboardLoadFailed'));
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setError(`Failed to load dashboard statistics: ${err.message}`);
+        setError(t('admin.messages.dashboardLoadFailed'));
       }
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -133,7 +133,7 @@ const AdminDashboardPage = () => {
             <LanguageSwitcher />
             <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
               <Shield className="h-4 w-4 text-emerald-600" />
-              <span className="text-xs font-semibold text-slate-800">{user?.full_name || 'Admin'}</span>
+              <span className="text-xs font-semibold text-slate-800">{user?.full_name || t('common.admin')}</span>
               {user?.email && <span className="text-xs text-slate-500">({user.email})</span>}
             </div>
 
@@ -226,30 +226,28 @@ const AdminDashboardPage = () => {
 
         {/* Navigation Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <div className="overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
-            <TabsList className="inline-flex w-max min-w-full sm:w-auto sm:min-w-0 flex-nowrap h-auto gap-1 p-1">
-              <TabsTrigger value="overview" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 p-1 sm:inline-flex sm:w-auto sm:grid-cols-none sm:flex-nowrap">
+              <TabsTrigger value="overview" className="min-h-10 gap-1.5 px-2 py-2 text-xs sm:px-3 sm:text-sm">
                 <BarChart3 className="h-4 w-4 shrink-0" />
                 <span>{t('admin.tabs.overview')}</span>
               </TabsTrigger>
-              <TabsTrigger value="users" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+              <TabsTrigger value="users" className="min-h-10 gap-1.5 px-2 py-2 text-xs sm:px-3 sm:text-sm">
                 <Users className="h-4 w-4 shrink-0" />
                 <span>{t('admin.tabs.users')}</span>
               </TabsTrigger>
-              <TabsTrigger value="groups" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+              <TabsTrigger value="groups" className="min-h-10 gap-1.5 px-2 py-2 text-xs sm:px-3 sm:text-sm">
                 <UsersRound className="h-4 w-4 shrink-0" />
                 <span>{t('admin.tabs.groups')}</span>
               </TabsTrigger>
-              <TabsTrigger value="payments" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+              <TabsTrigger value="payments" className="min-h-10 gap-1.5 px-2 py-2 text-xs sm:px-3 sm:text-sm">
                 <CreditCard className="h-4 w-4 shrink-0" />
                 <span>{t('admin.tabs.payments')}</span>
               </TabsTrigger>
-              <TabsTrigger value="audit" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+              <TabsTrigger value="audit" className="col-span-2 min-h-10 gap-1.5 px-2 py-2 text-xs sm:col-span-1 sm:px-3 sm:text-sm">
                 <FileText className="h-4 w-4 shrink-0" />
                 <span>{t('admin.tabs.audit')}</span>
               </TabsTrigger>
-            </TabsList>
-          </div>
+          </TabsList>
 
           <TabsContent value="overview">
             <Suspense fallback={<AdminSectionLoader />}>

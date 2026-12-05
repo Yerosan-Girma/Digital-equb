@@ -1,19 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { en } from "../i18n/en";
+import { om } from "../i18n/om";
+import { am } from "../i18n/am";
 
 export const SUPPORTED_LANGUAGES = [
   { code: "en", label: "English", shortLabel: "EN", nativeLabel: "English" },
-  { code: "om", label: "Afan Oromo", shortLabel: "OM", nativeLabel: "Afaan Oromoo" },
-  { code: "am", label: "Amharic", shortLabel: "AM", nativeLabel: "አማርኛ" },
+  { code: "om", label: "Afaan Oromoo", shortLabel: "OM", nativeLabel: "Afaan Oromoo" },
+  { code: "am", label: "Amharic", shortLabel: "AM", nativeLabel: "\u12a0\u121b\u122d\u129b" },
 ];
 
 const STORAGE_KEY = "equb_language";
-const DICTIONARY_LOADERS = {
-  om: () => import("../i18n/om").then((m) => m.om),
-  am: () => import("../i18n/am").then((m) => m.am),
-};
-
-const dictionaryCache = { en };
+const DICTIONARIES = { en, om, am };
 const I18nContext = createContext(null);
 
 function resolvePath(obj, path) {
@@ -44,55 +41,27 @@ function getInitialLanguage() {
 
 export function I18nProvider({ children }) {
   const [language, setLanguageState] = useState(getInitialLanguage);
-  const [activeDict, setActiveDict] = useState(() => dictionaryCache[getInitialLanguage()] || en);
-  const [loadingLanguage, setLoadingLanguage] = useState(false);
+  const [activeDict, setActiveDict] = useState(() => DICTIONARIES[getInitialLanguage()] || en);
 
   useEffect(() => {
     document.documentElement.lang = language;
     try {
       localStorage.setItem(STORAGE_KEY, language);
     } catch {
-      // ignore storage restriction
+      // Ignore storage restrictions.
     }
-
-    if (dictionaryCache[language]) {
-      setActiveDict(dictionaryCache[language]);
-      return;
-    }
-
-    const loader = DICTIONARY_LOADERS[language];
-    if (!loader) {
-      setActiveDict(en);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingLanguage(true);
-    loader()
-      .then((dict) => {
-        dictionaryCache[language] = dict;
-        if (!cancelled) {
-          setActiveDict(dict);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setActiveDict(en);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingLanguage(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    setActiveDict(DICTIONARIES[language] || en);
   }, [language]);
 
   const setLanguage = useCallback((nextCode) => {
-    if (nextCode === "en" || nextCode === "om" || nextCode === "am") {
+    if (DICTIONARIES[nextCode]) {
+      try {
+        localStorage.setItem(STORAGE_KEY, nextCode);
+      } catch {
+        // The selection still applies for this session.
+      }
+      document.documentElement.lang = nextCode;
+      setActiveDict(DICTIONARIES[nextCode]);
       setLanguageState(nextCode);
     }
   }, []);
@@ -136,9 +105,8 @@ export function I18nProvider({ children }) {
       t,
       translateStatus,
       translateFrequency,
-      loadingLanguage,
     }),
-    [language, setLanguage, t, translateStatus, translateFrequency, loadingLanguage]
+    [language, setLanguage, t, translateStatus, translateFrequency]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

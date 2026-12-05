@@ -100,7 +100,7 @@ export const GroupCard = memo(function GroupCard({
 
   return (
     <div
-      className={`p-4 sm:p-6 flex flex-col justify-between gap-4 bg-white transition-colors hover:bg-slate-50/50 ${
+      className={`p-4 sm:p-6 flex flex-col justify-between gap-4 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-slate-50/50 hover:shadow-md ${
         flat ? "h-full" : "rounded-xl border border-slate-200"
       }`}
     >
@@ -110,7 +110,7 @@ export const GroupCard = memo(function GroupCard({
             <h3 className="text-base font-semibold text-slate-900 leading-snug truncate">{name}</h3>
             <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
               <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className="truncate">{admin || "Coordinator"}</span>
+              <span className="truncate">{admin || t("groups.coordinator")}</span>
               <span className="text-slate-300">&middot;</span>
               <span>{translateFrequency(frequency)}</span>
             </p>

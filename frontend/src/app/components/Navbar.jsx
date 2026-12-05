@@ -76,13 +76,14 @@ const Navbar = memo(function Navbar({ variant = "default" }) {
             <span className="text-lg font-semibold tracking-tight">{t("common.brand")}</span>
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1" aria-label="Primary">
+          <nav className="hidden lg:flex items-center gap-1" aria-label={t("common.primaryNavigation")}>
             {navLinks.map((item) => {
               const active = location.pathname === item.to;
               return (
                 <Link
                   key={item.to}
                   to={item.to}
+                  aria-current={active ? "page" : undefined}
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     isTransparent
                       ? active
@@ -164,13 +165,14 @@ const Navbar = memo(function Navbar({ variant = "default" }) {
 
         {mobileMenuOpen && (
           <div className="lg:hidden py-4 border-t border-slate-200 bg-white text-slate-900">
-            <nav className="flex flex-col gap-1" aria-label="Mobile Navigation">
+            <nav className="flex flex-col gap-1" aria-label={t("common.mobileNavigation")}>
               {navLinks.map((item) => {
                 const active = location.pathname === item.to;
                 return (
                   <Link
                     key={item.to}
                     to={item.to}
+                    aria-current={active ? "page" : undefined}
                     onClick={() => setMobileMenuOpen(false)}
                     className={`px-3 py-3 rounded-lg text-sm font-medium transition-colors ${
                       active ? "bg-slate-100 text-[#1E3A8A]" : "text-slate-700 hover:bg-slate-50"
@@ -182,7 +184,6 @@ const Navbar = memo(function Navbar({ variant = "default" }) {
               })}
             </nav>
             <div className="pt-3 mt-3 border-t border-slate-100 space-y-2.5">
-              <LanguageSwitcher fullWidth />
               {isAuthenticated ? (
                 <Link to={dashboardPath} onClick={() => setMobileMenuOpen(false)} className="block">
                   <Button className="w-full h-11 bg-[#1E3A8A] text-white hover:bg-[#1E3A8A]/90">

@@ -1,7 +1,6 @@
 import { Navbar } from "../components/Navbar";
 import { PageHeaderBanner } from "../components/sections/PageHeaderBanner";
 import FeaturesSection from "../components/sections/FeaturesSection";
-import TrustSection from "../components/sections/TrustSection";
 import FooterSection from "../components/sections/FooterSection";
 import { useI18n } from "../providers/I18nProvider";
 
@@ -17,7 +16,6 @@ export function FeaturesPage() {
           description={t("features.pageSubtitle")}
         />
         <FeaturesSection />
-        <TrustSection />
       </main>
       <FooterSection />
     </div>

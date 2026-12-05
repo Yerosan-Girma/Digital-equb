@@ -4,9 +4,9 @@ import { formatBirr, formatRelativeTime } from "../../lib/format";
 import { useI18n } from "../../providers/I18nProvider";
 
 const ACTIVITY_LABELS = {
-  user_signup: { label: "New member registered", tab: "users", icon: Users, color: "text-[#1E3A8A]" },
-  group_created: { label: "New Equb group created", tab: "groups", icon: UsersRound, color: "text-emerald-700" },
-  payment_completed: { label: "Contribution completed", tab: "payments", icon: CreditCard, color: "text-indigo-700" },
+  user_signup: { labelKey: "user_signup", tab: "users", icon: Users, color: "text-[#1E3A8A]" },
+  group_created: { labelKey: "group_created", tab: "groups", icon: UsersRound, color: "text-emerald-700" },
+  payment_completed: { labelKey: "payment_completed", tab: "payments", icon: CreditCard, color: "text-indigo-700" },
 };
 
 function AdminOverview({ stats, analytics, recentActivity = [], setActiveTab }) {
@@ -43,13 +43,13 @@ function AdminOverview({ stats, analytics, recentActivity = [], setActiveTab }) 
   ];
 
   const healthRows = [
-    { label: "Open Groups (Accepting Members)", value: Number(groupStats.open_groups || 0) },
-    { label: "Active Groups (In Cycle)", value: Number(groupStats.active_groups || 0) },
-    { label: "Completed Groups", value: Number(groupStats.completed_groups || 0) },
-    { label: "Completed Contributions", value: Number(paymentStats.completed_payments || 0) },
-    { label: "Pending Contributions", value: Number(paymentStats.pending_payments || 0) },
-    { label: "Refunded Payments", value: Number(paymentStats.refunded_payments || 0) },
-    { label: "Total Paid Out to Winners", value: formatBirr(payoutStats.total_paid_out || 0) },
+    { label: t("admin.healthRows.openGroups"), value: Number(groupStats.open_groups || 0) },
+    { label: t("admin.healthRows.activeGroups"), value: Number(groupStats.active_groups || 0) },
+    { label: t("admin.healthRows.completedGroups"), value: Number(groupStats.completed_groups || 0) },
+    { label: t("admin.healthRows.completedContributions"), value: Number(paymentStats.completed_payments || 0) },
+    { label: t("admin.healthRows.pendingContributions"), value: Number(paymentStats.pending_payments || 0) },
+    { label: t("admin.healthRows.refundedPayments"), value: Number(paymentStats.refunded_payments || 0) },
+    { label: t("admin.healthRows.paidOut"), value: formatBirr(payoutStats.total_paid_out || 0) },
   ];
 
   return (
@@ -109,7 +109,7 @@ function AdminOverview({ stats, analytics, recentActivity = [], setActiveTab }) 
             ) : (
               recentActivity.slice(0, 10).map((item, idx) => {
                 const meta = ACTIVITY_LABELS[item.type] || {
-                  label: item.type,
+                  labelKey: null,
                   tab: "overview",
                   icon: Activity,
                   color: "text-slate-700",
@@ -124,7 +124,7 @@ function AdminOverview({ stats, analytics, recentActivity = [], setActiveTab }) 
                       <Icon className={`w-4 h-4 shrink-0 ${meta.color}`} />
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-slate-900 truncate">
-                          {meta.label}
+                          {meta.labelKey ? t(`admin.activityLabels.${meta.labelKey}`) : item.type}
                           {item.user_name ? ` · ${item.user_name}` : ""}
                         </p>
                         <p className="text-xs text-slate-500 truncate">

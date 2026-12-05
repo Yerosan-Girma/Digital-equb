@@ -103,7 +103,7 @@ const PaymentManagement = () => {
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setError(err.message || `Failed to load ${activeTab}`);
+        setError(t(activeTab === 'payments' ? 'admin.messages.paymentsLoadFailed' : 'admin.messages.payoutsLoadFailed'));
       }
     } finally {
       setLoading(false);
@@ -138,10 +138,10 @@ const PaymentManagement = () => {
         setPassword('');
         setReason('');
         setSelectedPayment(null);
-        toast.success('Payment refunded');
+        toast.success(t('admin.messages.paymentRefunded'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to refund payment');
+      toast.error(t('admin.messages.paymentRefundFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -160,10 +160,10 @@ const PaymentManagement = () => {
         setShowDeletePaymentDialog(false);
         setPassword('');
         setSelectedPayment(null);
-        toast.success('Payment record deleted');
+        toast.success(t('admin.messages.paymentDeleted'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to delete payment');
+      toast.error(t('admin.messages.paymentDeleteFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -182,10 +182,10 @@ const PaymentManagement = () => {
         setShowDeletePayoutDialog(false);
         setPassword('');
         setSelectedPayout(null);
-        toast.success('Payout record deleted');
+        toast.success(t('admin.messages.payoutDeleted'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to delete payout');
+      toast.error(t('admin.messages.payoutDeleteFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -202,7 +202,7 @@ const PaymentManagement = () => {
         setShowDetailsDialog(true);
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to fetch payment details');
+      toast.error(t('admin.messages.paymentDetailsFailed'));
     }
   };
 
@@ -384,14 +384,14 @@ const PaymentManagement = () => {
                         <TableCell className="text-right pr-5">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" aria-label={`Actions for payment ${payment.id}`}>
+                              <Button variant="ghost" size="sm" aria-label={t("admin.ui.actionsForPayment", { id: payment.id })}>
                                 <MoreVertical className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => fetchPaymentDetails(payment.id)}>
                                 <Eye className="h-4 w-4 mr-2" />
-                                View Details
+                                {t('admin.viewDetails')}
                               </DropdownMenuItem>
                               {payment.status === 'completed' && (
                                 <DropdownMenuItem
@@ -404,7 +404,7 @@ const PaymentManagement = () => {
                                   }}
                                 >
                                   <RefreshCw className="h-4 w-4 mr-2" />
-                                  Process Refund
+                                  {t('admin.refund')}
                                 </DropdownMenuItem>
                               )}
                               <DropdownMenuItem
@@ -416,7 +416,7 @@ const PaymentManagement = () => {
                                 }}
                               >
                                 <Trash2 className="h-4 w-4 mr-2" />
-                                Permanently Delete
+                                {t('admin.permanentDelete')}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -486,7 +486,7 @@ const PaymentManagement = () => {
                   {payouts.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={8} className="text-center py-10 text-slate-500">
-                        No payouts found matching your filters.
+                        {t('admin.noPayouts')}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -506,7 +506,7 @@ const PaymentManagement = () => {
                           {formatBirr(payout.amount)}
                         </TableCell>
                         <TableCell className="text-sm text-slate-600">
-                          Round {payout.round_number || '—'}
+                          {t('groupDetail.roundLabel', { round: payout.round_number || '—' })}
                         </TableCell>
                         <TableCell>{getStatusBadge(payout.status)}</TableCell>
                         <TableCell className="text-xs text-slate-500">
@@ -515,14 +515,14 @@ const PaymentManagement = () => {
                         <TableCell className="text-right pr-5">
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" aria-label={`Actions for payout ${payout.id}`}>
+                              <Button variant="ghost" size="sm" aria-label={t("admin.ui.actionsForPayout", { id: payout.id })}>
                                 <MoreVertical className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               <DropdownMenuItem onClick={() => fetchPayoutDetails(payout)}>
                                 <Eye className="h-4 w-4 mr-2" />
-                                View Details
+                                {t('admin.viewDetails')}
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="text-red-600"
@@ -533,7 +533,7 @@ const PaymentManagement = () => {
                                 }}
                               >
                                 <Trash2 className="h-4 w-4 mr-2" />
-                                Permanently Delete
+                                {t('admin.permanentDelete')}
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
@@ -578,41 +578,41 @@ const PaymentManagement = () => {
       <Dialog open={showRefundDialog} onOpenChange={setShowRefundDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Process Refund</DialogTitle>
+            <DialogTitle>{t('admin.ui.processRefund')}</DialogTitle>
             <DialogDescription>
-              Refund {formatBirr(selectedPayment?.amount || 0)} for {selectedPayment?.user_name}.
+              {t('admin.ui.refundDesc', { amount: formatBirr(selectedPayment?.amount || 0), name: selectedPayment?.user_name })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="refund-reason">Reason (min. 10 characters)</Label>
+              <Label htmlFor="refund-reason">{t('admin.ui.reasonMin')}</Label>
               <Textarea
                 id="refund-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Explain why this payment is being refunded..."
+                placeholder={t('admin.ui.reasonPlaceholder')}
                 rows={3}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="refund-password">Admin Password (optional for OAuth)</Label>
+              <Label htmlFor="refund-password">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
               <Input
                 id="refund-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Confirm password"
+                placeholder={t('admin.ui.confirmPassword')}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowRefundDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowRefundDialog(false)}>{t('common.cancel')}</Button>
             <Button
               variant="destructive"
               onClick={() => handleRefundPayment(selectedPayment?.id)}
               disabled={reason.trim().length < 10 || actionLoading}
             >
-              {actionLoading ? 'Processing...' : 'Confirm Refund'}
+              {actionLoading ? t('admin.ui.processing') : t('admin.ui.confirmRefund')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -624,30 +624,30 @@ const PaymentManagement = () => {
           <DialogHeader>
             <DialogTitle className="text-red-600 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5" />
-              Delete Payment Record
+              {t('admin.ui.deletePaymentRecord')}
             </DialogTitle>
             <DialogDescription>
-              Permanently delete this payment of {formatBirr(selectedPayment?.amount || 0)}?
+              {t('admin.ui.deletePaymentDesc', { amount: formatBirr(selectedPayment?.amount || 0) })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label htmlFor="del-pay-pass">Admin Password (optional for OAuth)</Label>
+            <Label htmlFor="del-pay-pass">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
             <Input
               id="del-pay-pass"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Confirm password"
+              placeholder={t('admin.ui.confirmPassword')}
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeletePaymentDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowDeletePaymentDialog(false)}>{t('common.cancel')}</Button>
             <Button
               variant="destructive"
               onClick={() => handleDeletePayment(selectedPayment?.id)}
               disabled={actionLoading}
             >
-              {actionLoading ? 'Deleting...' : 'Delete Payment'}
+              {actionLoading ? t('admin.ui.deleting') : t('admin.ui.deletePayment')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -659,30 +659,30 @@ const PaymentManagement = () => {
           <DialogHeader>
             <DialogTitle className="text-red-600 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5" />
-              Delete Payout Record
+              {t('admin.ui.deletePayoutRecord')}
             </DialogTitle>
             <DialogDescription>
-              Permanently delete this payout of {formatBirr(selectedPayout?.amount || 0)}?
+              {t('admin.ui.deletePayoutDesc', { amount: formatBirr(selectedPayout?.amount || 0) })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label htmlFor="del-po-pass">Admin Password (optional for OAuth)</Label>
+            <Label htmlFor="del-po-pass">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
             <Input
               id="del-po-pass"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Confirm password"
+              placeholder={t('admin.ui.confirmPassword')}
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeletePayoutDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowDeletePayoutDialog(false)}>{t('common.cancel')}</Button>
             <Button
               variant="destructive"
               onClick={() => handleDeletePayout(selectedPayout?.id)}
               disabled={actionLoading}
             >
-              {actionLoading ? 'Deleting...' : 'Delete Payout'}
+              {actionLoading ? t('admin.ui.deleting') : t('admin.ui.deletePayout')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -692,50 +692,50 @@ const PaymentManagement = () => {
       <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>Payment Details</DialogTitle>
-            <DialogDescription>Contribution transaction record</DialogDescription>
+            <DialogTitle>{t('admin.ui.paymentDetails')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.contributionTransaction')}</DialogDescription>
           </DialogHeader>
           {selectedPayment && (
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <Label className="text-xs text-slate-500">Transaction Ref</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.transactionRef')}</Label>
                 <p className="font-mono text-xs mt-1">{selectedPayment.transaction_id || `PAY-${selectedPayment.id}`}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Status</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.status')}</Label>
                 <div className="mt-1">{getStatusBadge(selectedPayment.status)}</div>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Member</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.member')}</Label>
                 <p className="font-medium mt-0.5">{selectedPayment.user_name}</p>
                 <p className="text-xs text-slate-500">{selectedPayment.user_email}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Group</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.group')}</Label>
                 <p className="font-medium mt-0.5">{selectedPayment.group_name}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Amount</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.amount')}</Label>
                 <p className="font-semibold text-[#1E3A8A] tabular-nums mt-0.5">
                   {formatBirr(selectedPayment.amount)}
                 </p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Method</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.method')}</Label>
                 <p className="capitalize mt-0.5">{selectedPayment.payment_method || '—'}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Created</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.created')}</Label>
                 <p className="mt-0.5">{formatDateTime(selectedPayment.created_at)}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Updated</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.updated')}</Label>
                 <p className="mt-0.5">{formatDateTime(selectedPayment.updated_at)}</p>
               </div>
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setShowDetailsDialog(false)}>Close</Button>
+            <Button onClick={() => setShowDetailsDialog(false)}>{t('common.close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -744,50 +744,50 @@ const PaymentManagement = () => {
       <Dialog open={showPayoutDetailsDialog} onOpenChange={setShowPayoutDetailsDialog}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>Payout Details</DialogTitle>
-            <DialogDescription>Winner disbursement record</DialogDescription>
+            <DialogTitle>{t('admin.ui.payoutDetails')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.winnerDisbursement')}</DialogDescription>
           </DialogHeader>
           {selectedPayout && (
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <Label className="text-xs text-slate-500">Payout ID</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.payoutId')}</Label>
                 <p className="font-mono text-xs mt-1">OUT-{selectedPayout.id}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Status</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.status')}</Label>
                 <div className="mt-1">{getStatusBadge(selectedPayout.status)}</div>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Recipient</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.recipient')}</Label>
                 <p className="font-medium mt-0.5">{selectedPayout.user_name}</p>
                 <p className="text-xs text-slate-500">{selectedPayout.user_email}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Group</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.group')}</Label>
                 <p className="font-medium mt-0.5">{selectedPayout.group_name}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Amount</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.amount')}</Label>
                 <p className="font-semibold text-emerald-700 tabular-nums mt-0.5">
                   {formatBirr(selectedPayout.amount)}
                 </p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Round</Label>
-                <p className="mt-0.5">{selectedPayout.round_number ? `Round ${selectedPayout.round_number}` : '—'}</p>
+                <Label className="text-xs text-slate-500">{t('admin.columns.round')}</Label>
+                <p className="mt-0.5">{selectedPayout.round_number ? t('groupDetail.roundLabel', { round: selectedPayout.round_number }) : '—'}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Scheduled Date</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.scheduledDate')}</Label>
                 <p className="mt-0.5">{formatDate(selectedPayout.scheduled_date)}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Paid At</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.paidAt')}</Label>
                 <p className="mt-0.5">{formatDateTime(selectedPayout.paid_at)}</p>
               </div>
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setShowPayoutDetailsDialog(false)}>Close</Button>
+            <Button onClick={() => setShowPayoutDetailsDialog(false)}>{t('common.close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -102,7 +102,7 @@ const GroupManagement = () => {
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setError(err.message || 'Failed to load groups');
+        setError(t('admin.messages.groupsLoadFailed'));
       }
     } finally {
       setLoading(false);
@@ -140,10 +140,10 @@ const GroupManagement = () => {
         setPassword('');
         setReason('');
         setSelectedGroup(null);
-        toast.success('Group force-closed');
+        toast.success(t('admin.messages.groupForceClosed'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to force close group');
+      toast.error(t('admin.messages.groupForceCloseFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -165,10 +165,10 @@ const GroupManagement = () => {
         );
         setShowEditDialog(false);
         setSelectedGroup(null);
-        toast.success('Group updated');
+        toast.success(t('admin.messages.groupUpdated'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to update group');
+      toast.error(t('admin.messages.groupUpdateFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -186,7 +186,7 @@ const GroupManagement = () => {
         setShowDetailsDialog(true);
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to fetch group details');
+      toast.error(t('admin.messages.groupDetailsFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -205,10 +205,10 @@ const GroupManagement = () => {
         setShowDeleteDialog(false);
         setPassword('');
         setSelectedGroup(null);
-        toast.success('Group deleted');
+        toast.success(t('admin.messages.groupDeleted'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to delete group');
+      toast.error(t('admin.messages.groupDeleteFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -227,7 +227,7 @@ const GroupManagement = () => {
         setShowMembersDialog(true);
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to fetch group members');
+      toast.error(t('admin.messages.groupMembersFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -246,7 +246,7 @@ const GroupManagement = () => {
         );
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to load users');
+      toast.error(t('admin.messages.usersLoadFailed'));
     }
   };
 
@@ -264,10 +264,10 @@ const GroupManagement = () => {
         setShowAddMemberDialog(false);
         setPassword('');
         setSelectedUserToAddId('');
-        toast.success('Member added to group');
+        toast.success(t('admin.messages.memberAdded'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to add member');
+      toast.error(t('admin.messages.memberAddFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -290,10 +290,10 @@ const GroupManagement = () => {
         setShowRemoveMemberDialog(false);
         setPassword('');
         setSelectedMember(null);
-        toast.success('Member removed from group');
+        toast.success(t('admin.messages.memberRemoved'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to remove member');
+      toast.error(t('admin.messages.memberRemoveFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -462,29 +462,29 @@ const GroupManagement = () => {
                     <TableCell>{getStatusBadge(group.status)}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">
-                        {group.is_public ? 'Public' : 'Private'}
+                        {group.is_public ? t('common.publicLabel') : t('common.privateLabel')}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">{formatDate(group.created_at)}</TableCell>
                     <TableCell className="text-right pr-5">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" aria-label={`Actions for ${group.name}`}>
+                          <Button variant="ghost" size="sm" aria-label={t("admin.ui.actionsForGroup", { name: group.name })}>
                             <MoreVertical className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => fetchGroupDetails(group.id)}>
                             <Eye className="h-4 w-4 mr-2" />
-                            View Details
+                            {t('admin.viewDetails')}
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => fetchGroupMembers(group.id)}>
                             <Users className="h-4 w-4 mr-2" />
-                            Manage Members
+                            {t('admin.viewMembers')}
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => openEdit(group)}>
                             <Edit className="h-4 w-4 mr-2" />
-                            Edit Group
+                            {t('admin.edit')}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           {group.status !== 'completed' && group.status !== 'cancelled' && (
@@ -498,7 +498,7 @@ const GroupManagement = () => {
                               }}
                             >
                               <XCircle className="h-4 w-4 mr-2" />
-                              Force Close
+                              {t('admin.forceClose')}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem
@@ -510,7 +510,7 @@ const GroupManagement = () => {
                             }}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
-                            Delete Group
+                            {t('admin.deleteGroup')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -553,12 +553,12 @@ const GroupManagement = () => {
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit Group</DialogTitle>
-            <DialogDescription>Update details for &ldquo;{selectedGroup?.name}&rdquo;.</DialogDescription>
+            <DialogTitle>{t('admin.ui.editGroupTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.updateGroupDesc', { name: selectedGroup?.name })}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleUpdateGroup} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="admin-edit-group-name">Group Name</Label>
+              <Label htmlFor="admin-edit-group-name">{t('admin.ui.groupName')}</Label>
               <Input
                 id="admin-edit-group-name"
                 value={editForm.name}
@@ -567,7 +567,7 @@ const GroupManagement = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="admin-edit-group-desc">Description</Label>
+              <Label htmlFor="admin-edit-group-desc">{t('admin.ui.description')}</Label>
               <Textarea
                 id="admin-edit-group-desc"
                 value={editForm.description}
@@ -576,21 +576,21 @@ const GroupManagement = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label>Status</Label>
+              <Label>{t('admin.ui.status')}</Label>
               <Select value={editForm.status} onValueChange={(v) => setEditForm({ ...editForm, status: v })}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="open">Open</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                  <SelectItem value="open">{translateStatus('open')}</SelectItem>
+                  <SelectItem value="active">{translateStatus('active')}</SelectItem>
+                  <SelectItem value="completed">{translateStatus('completed')}</SelectItem>
+                  <SelectItem value="cancelled">{translateStatus('cancelled')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200">
-              <Label htmlFor="admin-edit-group-public">Publicly Listed</Label>
+              <Label htmlFor="admin-edit-group-public">{t('admin.ui.publiclyListed')}</Label>
               <Switch
                 id="admin-edit-group-public"
                 checked={editForm.is_public === 1}
@@ -599,10 +599,10 @@ const GroupManagement = () => {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowEditDialog(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" className="bg-[#1E3A8A]" disabled={actionLoading}>
-                {actionLoading ? 'Saving...' : 'Save Changes'}
+                {actionLoading ? t('admin.ui.saving') : t('admin.ui.saveChanges')}
               </Button>
             </DialogFooter>
           </form>
@@ -613,54 +613,54 @@ const GroupManagement = () => {
       <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Group Details</DialogTitle>
-            <DialogDescription>Summary for &ldquo;{selectedGroup?.name}&rdquo;</DialogDescription>
+            <DialogTitle>{t('admin.ui.groupDetailsTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.groupSummary', { name: selectedGroup?.name })}</DialogDescription>
           </DialogHeader>
           {selectedGroup && (
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <Label className="text-xs text-slate-500">Group Name</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.groupName')}</Label>
                 <p className="font-semibold text-slate-900 mt-0.5">{selectedGroup.name}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Status</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.status')}</Label>
                 <div className="mt-1">{getStatusBadge(selectedGroup.status)}</div>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Creator</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.creator')}</Label>
                 <p className="font-medium text-slate-900 mt-0.5">{selectedGroup.creator_name}</p>
                 <p className="text-xs text-slate-500">{selectedGroup.creator_email}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Members</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.members')}</Label>
                 <p className="font-medium tabular-nums mt-0.5">
                   {selectedGroup.current_members}/{selectedGroup.max_members}
                 </p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Contribution</Label>
+                <Label className="text-xs text-slate-500">{t('admin.columns.contribution')}</Label>
                 <p className="font-semibold text-[#1E3A8A] tabular-nums mt-0.5">
                   {formatBirr(selectedGroup.contribution_amount)}
                 </p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Total Collected</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.totalCollected')}</Label>
                 <p className="font-semibold text-emerald-700 tabular-nums mt-0.5">
                   {formatBirr(selectedGroup.total_collected || 0)}
                 </p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Frequency</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.frequency')}</Label>
                 <p className="capitalize mt-0.5">{selectedGroup.frequency}</p>
               </div>
               <div>
-                <Label className="text-xs text-slate-500">Created</Label>
+                <Label className="text-xs text-slate-500">{t('admin.ui.created')}</Label>
                 <p className="mt-0.5">{formatDateTime(selectedGroup.created_at)}</p>
               </div>
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setShowDetailsDialog(false)}>Close</Button>
+            <Button onClick={() => setShowDetailsDialog(false)}>{t('common.close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -669,41 +669,41 @@ const GroupManagement = () => {
       <Dialog open={showForceCloseDialog} onOpenChange={setShowForceCloseDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Force Close Group</DialogTitle>
+            <DialogTitle>{t('admin.ui.forceCloseGroupTitle')}</DialogTitle>
             <DialogDescription>
-              Cancel &ldquo;{selectedGroup?.name}&rdquo; and notify all members.
+              {t('admin.ui.forceCloseDesc', { name: selectedGroup?.name })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="fc-reason">Reason (min. 10 characters)</Label>
+              <Label htmlFor="fc-reason">{t('admin.ui.reasonMin')}</Label>
               <Textarea
                 id="fc-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Reason for force closing..."
+                placeholder={t('admin.ui.forceClosePlaceholder')}
                 rows={3}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fc-pass">Admin Password (optional for OAuth)</Label>
+              <Label htmlFor="fc-pass">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
               <Input
                 id="fc-pass"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Confirm password"
+                placeholder={t('admin.ui.confirmPassword')}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowForceCloseDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowForceCloseDialog(false)}>{t('common.cancel')}</Button>
             <Button
               variant="destructive"
               onClick={() => handleForceCloseGroup(selectedGroup?.id)}
               disabled={reason.trim().length < 10 || actionLoading}
             >
-              {actionLoading ? 'Processing...' : 'Force Close'}
+              {actionLoading ? t('admin.ui.processing') : t('admin.forceClose')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -713,29 +713,29 @@ const GroupManagement = () => {
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-red-600">Delete Group</DialogTitle>
+            <DialogTitle className="text-red-600">{t('admin.ui.deleteGroupTitle')}</DialogTitle>
             <DialogDescription>
-              Permanently delete &ldquo;{selectedGroup?.name}&rdquo; and all associated rounds, payments, and payouts.
+              {t('admin.ui.deleteGroupDesc', { name: selectedGroup?.name })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label htmlFor="del-group-pass">Admin Password (optional for OAuth)</Label>
+            <Label htmlFor="del-group-pass">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
             <Input
               id="del-group-pass"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Confirm password"
+              placeholder={t('admin.ui.confirmPassword')}
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowDeleteDialog(false)}>{t('common.cancel')}</Button>
             <Button
               variant="destructive"
               onClick={() => handleDeleteGroup(selectedGroup?.id)}
               disabled={actionLoading}
             >
-              {actionLoading ? 'Deleting...' : 'Delete Group'}
+              {actionLoading ? t('admin.ui.deleting') : t('admin.deleteGroup')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -745,9 +745,9 @@ const GroupManagement = () => {
       <Dialog open={showMembersDialog} onOpenChange={setShowMembersDialog}>
         <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Members — {selectedGroup?.name}</DialogTitle>
+            <DialogTitle>{t('admin.ui.membersTitle', { name: selectedGroup?.name })}</DialogTitle>
             <DialogDescription>
-              {groupMembers.length} / {selectedGroup?.max_members} enrolled members
+              {t('admin.ui.enrolledMembers', { current: groupMembers.length, max: selectedGroup?.max_members })}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end">
@@ -763,25 +763,57 @@ const GroupManagement = () => {
               disabled={groupMembers.length >= (selectedGroup?.max_members || 0)}
             >
               <UserPlus className="h-4 w-4 mr-1.5" />
-              Add Member
+              {t('admin.ui.addMember')}
             </Button>
           </div>
           <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="md:hidden divide-y divide-slate-100">
+              {groupMembers.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-slate-500">{t('admin.ui.noMembers')}</p>
+              ) : groupMembers.map((member) => (
+                <div key={member.id} className="flex items-center justify-between gap-3 p-4">
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate text-sm font-semibold text-slate-900">{member.full_name}</p>
+                    <p className="truncate text-xs text-slate-500">{member.email}</p>
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                      <span>{formatDate(member.joined_at)}</span>
+                      <Badge className={member.member_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}>
+                        {member.member_active ? t('admin.ui.active') : t('admin.ui.inactive')}
+                      </Badge>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 shrink-0 border-red-200 px-2.5 text-red-600 hover:bg-red-50"
+                    onClick={() => {
+                      setSelectedMember(member);
+                      setPassword('');
+                      setShowRemoveMemberDialog(true);
+                    }}
+                  >
+                    <UserMinus className="mr-1 h-3.5 w-3.5" />
+                    {t('common.remove')}
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block">
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50/70">
-                  <TableHead>Member</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Joined</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead>{t('admin.columns.member')}</TableHead>
+                  <TableHead>{t('admin.columns.email')}</TableHead>
+                  <TableHead>{t('admin.columns.joined')}</TableHead>
+                  <TableHead>{t('admin.columns.status')}</TableHead>
+                  <TableHead className="text-right">{t('common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {groupMembers.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center py-6 text-slate-500">
-                      No members in this group.
+                      {t('admin.ui.noMembers')}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -797,7 +829,7 @@ const GroupManagement = () => {
                       <TableCell className="text-xs text-slate-500">{formatDate(member.joined_at)}</TableCell>
                       <TableCell>
                         <Badge className={member.member_active ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}>
-                          {member.member_active ? 'Active' : 'Inactive'}
+                          {member.member_active ? t('admin.ui.active') : t('admin.ui.inactive')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
@@ -812,7 +844,7 @@ const GroupManagement = () => {
                           }}
                         >
                           <UserMinus className="h-3.5 w-3.5 mr-1" />
-                          Remove
+                          {t('common.remove')}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -820,9 +852,10 @@ const GroupManagement = () => {
                 )}
               </TableBody>
             </Table>
+            </div>
           </div>
           <DialogFooter>
-            <Button onClick={() => setShowMembersDialog(false)}>Close</Button>
+            <Button onClick={() => setShowMembersDialog(false)}>{t('common.close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -831,15 +864,15 @@ const GroupManagement = () => {
       <Dialog open={showAddMemberDialog} onOpenChange={setShowAddMemberDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Member to Group</DialogTitle>
-            <DialogDescription>Select an active user to enroll in &ldquo;{selectedGroup?.name}&rdquo;.</DialogDescription>
+            <DialogTitle>{t('admin.ui.addMemberTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.addMemberDesc', { name: selectedGroup?.name })}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Select User</Label>
+              <Label>{t('admin.ui.selectUser')}</Label>
               <Select value={selectedUserToAddId} onValueChange={setSelectedUserToAddId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Choose an active user..." />
+                  <SelectValue placeholder={t('admin.ui.chooseActiveUser')} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableUsers.map((u) => (
@@ -851,24 +884,24 @@ const GroupManagement = () => {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="add-member-pass">Admin Password (optional for OAuth)</Label>
+              <Label htmlFor="add-member-pass">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
               <Input
                 id="add-member-pass"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Confirm password"
+                placeholder={t('admin.ui.confirmPassword')}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowAddMemberDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowAddMemberDialog(false)}>{t('common.cancel')}</Button>
             <Button
               className="bg-[#1E3A8A]"
               onClick={handleAddMember}
               disabled={!selectedUserToAddId || actionLoading}
             >
-              {actionLoading ? 'Adding...' : 'Add Member'}
+              {actionLoading ? t('admin.ui.adding') : t('admin.ui.addMember')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -878,25 +911,25 @@ const GroupManagement = () => {
       <Dialog open={showRemoveMemberDialog} onOpenChange={setShowRemoveMemberDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-red-600">Remove Member</DialogTitle>
+            <DialogTitle className="text-red-600">{t('admin.ui.removeMemberTitle')}</DialogTitle>
             <DialogDescription>
-              Remove &ldquo;{selectedMember?.full_name}&rdquo; from &ldquo;{selectedGroup?.name}&rdquo;?
+              {t('admin.ui.removeMemberDesc', { member: selectedMember?.full_name, group: selectedGroup?.name })}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label htmlFor="rm-member-pass">Admin Password (optional for OAuth)</Label>
+            <Label htmlFor="rm-member-pass">{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
             <Input
               id="rm-member-pass"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Confirm password"
+              placeholder={t('admin.ui.confirmPassword')}
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowRemoveMemberDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setShowRemoveMemberDialog(false)}>{t('common.cancel')}</Button>
             <Button variant="destructive" onClick={handleRemoveMember} disabled={actionLoading}>
-              {actionLoading ? 'Removing...' : 'Remove Member'}
+              {actionLoading ? t('admin.ui.removing') : t('admin.ui.removeMemberTitle')}
             </Button>
           </DialogFooter>
         </DialogContent>

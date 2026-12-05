@@ -6,7 +6,7 @@ import { useI18n } from "../../providers/I18nProvider";
 
 function HeroSection() {
   const { t } = useI18n();
-  const guarantees = [t("hero.g1"), t("hero.g2"), t("hero.g3")];
+  const highlights = [t("hero.g1"), t("hero.g2"), t("hero.g3")];
 
   return (
     <section className="relative overflow-hidden bg-[#0F172A] text-white pt-24 pb-16 lg:pt-32 lg:pb-24 border-b border-slate-800">
@@ -53,7 +53,7 @@ function HeroSection() {
             </div>
 
             <ul className="pt-5 border-t border-white/20 space-y-2.5 text-sm text-slate-200">
-              {guarantees.map((item) => (
+              {highlights.map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
                   <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                   <span>{item}</span>

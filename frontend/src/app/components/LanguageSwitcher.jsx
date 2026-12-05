@@ -45,7 +45,7 @@ export function LanguageSwitcher({ inverted = false, fullWidth = false, classNam
       >
         <span className="inline-flex items-center gap-1.5">
           <Globe className="w-4 h-4 shrink-0" />
-          <span>{fullWidth ? active.nativeLabel : active.shortLabel}</span>
+          <span>{fullWidth ? `${active.nativeLabel} (${active.shortLabel})` : active.shortLabel}</span>
         </span>
         <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>
@@ -73,7 +73,9 @@ export function LanguageSwitcher({ inverted = false, fullWidth = false, classNam
                 }`}
               >
                 <div className="flex flex-col">
-                  <span className="text-sm font-medium text-slate-900">{item.nativeLabel}</span>
+                  <span className="text-sm font-medium text-slate-900">
+                    {item.nativeLabel} ({item.shortLabel})
+                  </span>
                   {item.nativeLabel !== item.label && (
                     <span className="text-[11px] text-slate-500">{item.label}</span>
                   )}

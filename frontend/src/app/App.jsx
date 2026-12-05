@@ -11,15 +11,15 @@ const Toaster = lazy(() =>
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <I18nProvider>
+    <I18nProvider>
+      <ErrorBoundary>
         <AuthProvider>
           <RouterProvider router={router} />
           <Suspense fallback={null}>
             <Toaster position="bottom-right" richColors closeButton />
           </Suspense>
         </AuthProvider>
-      </I18nProvider>
-    </ErrorBoundary>
+      </ErrorBoundary>
+    </I18nProvider>
   );
 }

@@ -47,13 +47,13 @@ export function PaymentsPage() {
       setPayouts(payoutRes.payouts || []);
     } catch (err) {
       if (err?.name !== "AbortError") {
-        setError(err.message || "Failed to load payments.");
+        setError(t("paymentsPage.loadFailed"));
         setPayments([]);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,7 +124,7 @@ export function PaymentsPage() {
   async function handleTelebirrPayment(e) {
     e.preventDefault();
     if (!phoneNumber.trim()) {
-      toast.error("Please enter your Telebirr phone number.");
+      toast.error(t("paymentsPage.phoneRequired"));
       return;
     }
     if (!selectedPayment) return;
@@ -141,9 +141,9 @@ export function PaymentsPage() {
       );
       setCompletedTxRef(response.payment?.transaction_ref || "");
       setPaymentSuccess(true);
-      toast.success("Contribution completed via Telebirr");
-    } catch (err) {
-      toast.error(err.message || "Payment failed. Please try again.");
+      toast.success(t("paymentsPage.paymentRecorded"));
+    } catch {
+      toast.error(t("paymentsPage.paymentFailed"));
     } finally {
       setIsProcessing(false);
     }
@@ -259,7 +259,7 @@ export function PaymentsPage() {
                     <p className="font-semibold text-slate-900">{payment.group_name}</p>
                     <p className="text-xs text-slate-600 mt-0.5">
                       {t("workspace.roundPrefix")} {payment.round_number} &middot;{" "}
-                      {t("workspace.duePrefix")} {formatDate(payment.due_date, "Soon")}
+                      {t("workspace.duePrefix")} {formatDate(payment.due_date, t("workspace.soon"))}
                     </p>
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3">
@@ -529,7 +529,7 @@ export function PaymentsPage() {
                 <Input
                   id="telebirr-phone"
                   type="tel"
-                  placeholder="+251 91 234 5678"
+                  placeholder={t("paymentsPage.phonePlaceholder")}
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                   disabled={isProcessing}
@@ -565,7 +565,7 @@ export function PaymentsPage() {
               </p>
               {completedTxRef && (
                 <p className="text-xs font-mono bg-slate-100 text-slate-700 py-1.5 px-3 rounded-lg inline-block">
-                  Ref: {completedTxRef}
+                  {t('paymentsPage.refPrefix')} {completedTxRef}
                 </p>
               )}
               <div className="pt-2">

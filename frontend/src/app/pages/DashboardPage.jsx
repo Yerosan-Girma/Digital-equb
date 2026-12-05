@@ -78,16 +78,16 @@ export function DashboardPage() {
         setNotifications(result.recent_notifications || []);
         setContributionTrend(result.contribution_trend || []);
       } else {
-        setError(result.message || "Could not load dashboard overview.");
+        setError(t("workspace.dashboardLoadFailed"));
       }
     } catch (err) {
       if (err?.name !== "AbortError") {
-        setError(err.message || "Unable to load your dashboard right now.");
+        setError(t("workspace.dashboardLoadFailed"));
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,7 +101,7 @@ export function DashboardPage() {
       setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
       toast.success(t("workspace.allCaughtUp"));
     } catch {
-      toast.error("Could not update notifications");
+      toast.error(t("workspace.notificationsUpdateFailed"));
     }
   }
 
@@ -112,7 +112,7 @@ export function DashboardPage() {
   const activeGroups = groups.filter((g) => g.is_member !== false);
   const upcomingPayoutValue = Number(stats?.payouts?.upcoming_payout_amount || 0);
   const totalReceivedValue = Number(stats?.payouts?.total_payouts_received || 0);
-  const firstName = user?.full_name?.split(" ")[0] || "member";
+  const firstName = user?.full_name?.split(" ")[0] || t("admin.ui.member");
 
   const metrics = [
     {
@@ -243,7 +243,7 @@ export function DashboardPage() {
                     <p className="text-sm font-semibold text-slate-900 truncate">{payment.group_name}</p>
                     <p className="text-xs text-slate-600 mt-0.5">
                       {t("workspace.roundPrefix")} {payment.round_number || 1} &middot;{" "}
-                      {t("workspace.duePrefix")} {formatDate(payment.due_date, "Soon")}
+                      {t("workspace.duePrefix")} {formatDate(payment.due_date, t("workspace.soon"))}
                     </p>
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">

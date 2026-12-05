@@ -89,13 +89,13 @@ export function GroupDetailPage() {
       }
     } catch (err) {
       if (err?.name !== "AbortError") {
-        setError(err.message || "Failed to load group details.");
+        setError(t("groupDetail.loadError"));
         setDetails(null);
       }
     } finally {
       setLoading(false);
     }
-  }, [groupId]);
+  }, [groupId, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,7 +136,7 @@ export function GroupDetailPage() {
       }
       return result;
     } catch (err) {
-      toast.error(err.message || "Action failed. Please try again.");
+      toast.error(t("groupDetail.actionFailed"));
       return null;
     } finally {
       setBusyAction("");
@@ -189,7 +189,7 @@ export function GroupDetailPage() {
     await runAction(
       "join",
       () => apiRequest(`/api/groups/${groupId}/join`, { method: "POST" }),
-      "Successfully joined the Equb group"
+      t("groupDetail.joinedSuccess")
     );
   }
 
@@ -198,7 +198,7 @@ export function GroupDetailPage() {
     await runAction(
       "selectWinner",
       () => apiRequest(`/api/groups/${groupId}/winner/select`, { method: "POST", body }),
-      (res) => res?.message || "Round winner selected"
+      t("groupDetail.winnerSelected")
     );
     setManualWinnerId("");
   }
@@ -207,7 +207,7 @@ export function GroupDetailPage() {
     await runAction(
       "sendReminder",
       () => apiRequest(`/api/groups/${groupId}/reminders`, { method: "POST" }),
-      (res) => res?.message || "Reminders sent"
+      t("groupDetail.remindersSent")
     );
   }
 
@@ -215,7 +215,7 @@ export function GroupDetailPage() {
     await runAction(
       "simulateAll",
       () => apiRequest(`/api/groups/${groupId}/payments/simulate-all`, { method: "POST" }),
-      (res) => res?.message || "Pending payments marked as completed"
+      t("groupDetail.paymentsMarkedPaid")
     );
   }
 
@@ -234,7 +234,7 @@ export function GroupDetailPage() {
             auto_select_winner: editForm.winner_selection_mode === "random",
           },
         }),
-      "Group settings updated"
+      t("groupDetail.settingsUpdated")
     );
     if (res) {
       setShowSettingsDialog(false);
@@ -248,7 +248,7 @@ export function GroupDetailPage() {
       setReportData(response.report);
       setShowReportDialog(true);
     } catch (err) {
-      toast.error(err.message || "Could not load group report");
+      toast.error(t("groupDetail.reportLoadError"));
     } finally {
       setBusyAction("");
     }
@@ -392,9 +392,9 @@ export function GroupDetailPage() {
       {group.status === "completed" && isAdmin && (
         <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-slate-900">This Equb cycle is complete</p>
+            <p className="text-sm font-semibold text-slate-900">{t("groupDetail.cycleCompletedTitle")}</p>
             <p className="text-xs text-slate-600">
-              All members have received their payout. You can start a new cycle or close the group.
+              {t("groupDetail.cycleCompleteBody")}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -403,21 +403,20 @@ export function GroupDetailPage() {
               className="bg-[#1E3A8A] hover:bg-[#1E3A8A]/90"
               onClick={() =>
                 setConfirmState({
-                  title: "Start a new cycle?",
-                  description:
-                    "This resets round history and opens Round 1 for fresh contributions from all members.",
-                  confirmLabel: "Start New Cycle",
+                  title: t("groupDetail.startCycleConfirmTitle"),
+                  description: t("groupDetail.startCycleConfirmDesc"),
+                  confirmLabel: t("groupDetail.startNewCycle"),
                   onConfirm: () =>
                     runAction(
                       "restartCycle",
                       () => apiRequest(`/api/groups/${groupId}/restart-cycle`, { method: "POST" }),
-                      "New Equb cycle started"
+                      t("groupDetail.startNewCycle")
                     ),
                 })
               }
             >
               <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-              New Cycle
+              {t("groupDetail.startNewCycle")}
             </Button>
             <Button
               size="sm"
@@ -425,20 +424,20 @@ export function GroupDetailPage() {
               className="border-red-200 text-red-600 hover:bg-red-50"
               onClick={() =>
                 setConfirmState({
-                  title: "Permanently close this Equb?",
-                  description: "Once closed, no further rounds or payments can run in this group.",
-                  confirmLabel: "Close Group",
+                  title: t("groupDetail.closeGroupConfirmTitle"),
+                  description: t("groupDetail.closeGroupConfirmDesc"),
+                  confirmLabel: t("groupDetail.closeGroup"),
                   destructive: true,
                   onConfirm: () =>
                     runAction(
                       "closeGroup",
                       () => apiRequest(`/api/groups/${groupId}/close`, { method: "POST" }),
-                      "Group permanently closed"
+                      t("groupDetail.closeGroup")
                     ),
                 })
               }
             >
-              Close Group
+            {t("groupDetail.closeGroup")}
             </Button>
           </div>
         </div>
@@ -517,10 +516,9 @@ export function GroupDetailPage() {
                           disabled={busyAction === `remove-${member.user_id}`}
                           onClick={() =>
                             setConfirmState({
-                              title: `Remove ${member.full_name}?`,
-                              description:
-                                "This removes the member and deletes their pending payments from this Equb.",
-                              confirmLabel: "Remove Member",
+                              title: t("groupDetail.removeTitle", { name: member.full_name }),
+                              description: t("groupDetail.removeDesc"),
+                              confirmLabel: t("groupDetail.removeMemberConfirm"),
                               destructive: true,
                               onConfirm: () =>
                                 runAction(
@@ -529,7 +527,7 @@ export function GroupDetailPage() {
                                     apiRequest(`/api/groups/${groupId}/members/${member.user_id}`, {
                                       method: "DELETE",
                                     }),
-                                  `${member.full_name} removed from group`
+                                  t("groupDetail.memberRemoved", { name: member.full_name })
                                 ),
                             })
                           }
@@ -549,7 +547,7 @@ export function GroupDetailPage() {
                     <TableRow className="bg-slate-50/70">
                       <TableHead className="pl-5">{t("admin.columns.member")}</TableHead>
                       <TableHead>{t("admin.columns.phone")}</TableHead>
-                      <TableHead>Payout Turn</TableHead>
+                      <TableHead>{t("groupDetail.payoutTurnCol")}</TableHead>
                       <TableHead>{t("admin.columns.status")}</TableHead>
                       {isAdmin && <TableHead className="text-right pr-5">{t("common.actions")}</TableHead>}
                     </TableRow>
@@ -589,7 +587,7 @@ export function GroupDetailPage() {
                               {t("groupDetail.wonBadge")}
                             </Badge>
                           ) : (
-                            <span className="text-xs text-slate-500">Eligible</span>
+                            <span className="text-xs text-slate-500">{t("groupDetail.eligible")}</span>
                           )}
                         </TableCell>
                         <TableCell>
@@ -613,10 +611,9 @@ export function GroupDetailPage() {
                                 disabled={busyAction === `remove-${member.user_id}`}
                                 onClick={() =>
                                   setConfirmState({
-                                    title: `Remove ${member.full_name}?`,
-                                    description:
-                                      "This removes the member and deletes their pending payments from this Equb.",
-                                    confirmLabel: "Remove Member",
+                                    title: t("groupDetail.removeTitle", { name: member.full_name }),
+                                    description: t("groupDetail.removeDesc"),
+                                    confirmLabel: t("groupDetail.removeMemberConfirm"),
                                     destructive: true,
                                     onConfirm: () =>
                                       runAction(
@@ -625,7 +622,7 @@ export function GroupDetailPage() {
                                           apiRequest(`/api/groups/${groupId}/members/${member.user_id}`, {
                                             method: "DELETE",
                                           }),
-                                        `${member.full_name} removed from group`
+                                        t("groupDetail.memberRemoved", { name: member.full_name })
                                       ),
                                   })
                                 }
@@ -655,19 +652,19 @@ export function GroupDetailPage() {
               </CardHeader>
               <CardContent className="pt-4 space-y-3 text-sm">
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
-                  <span className="text-slate-500">Total collected</span>
+                  <span className="text-slate-500">{t("groupDetail.totalCollected")}</span>
                   <span className="font-semibold text-emerald-700 tabular-nums">
                     {formatBirr(report.total_collected || 0)}
                   </span>
                 </div>
                 <div className="flex justify-between py-1.5 border-b border-slate-100">
-                  <span className="text-slate-500">Total paid out</span>
+                  <span className="text-slate-500">{t("groupDetail.totalPaidOut")}</span>
                   <span className="font-semibold text-[#1E3A8A] tabular-nums">
                     {formatBirr(report.total_paid_out || 0)}
                   </span>
                 </div>
                 <div className="flex justify-between py-1.5">
-                  <span className="text-slate-500">Pending payments</span>
+                  <span className="text-slate-500">{t("groupDetail.pendingPayments")}</span>
                   <span className="font-semibold text-amber-700 tabular-nums">
                     {report.pending_payments || 0}
                   </span>
@@ -813,10 +810,9 @@ export function GroupDetailPage() {
                       disabled={busyAction === "simulateAll"}
                       onClick={() =>
                         setConfirmState({
-                          title: "Simulate all pending round payments?",
-                          description:
-                            "Marks all pending members in the current round as paid using system auto-pay.",
-                          confirmLabel: "Mark All Paid",
+                          title: t("groupDetail.simulateAllTitle"),
+                          description: t("groupDetail.simulateAllDesc"),
+                          confirmLabel: t("groupDetail.markAllPaid"),
                           onConfirm: handleSimulateAllPayments,
                         })
                       }
@@ -910,9 +906,9 @@ export function GroupDetailPage() {
             <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2">
               <Award className="w-6 h-6" />
             </div>
-            <DialogTitle className="text-center text-xl">Equb Cycle Completed</DialogTitle>
+            <DialogTitle className="text-center text-xl">{t("groupDetail.cycleCompletedTitle")}</DialogTitle>
             <DialogDescription className="text-center">
-              All {group.member_count} members of {group.name} have received their payout.
+              {t("groupDetail.celebrationDesc", { count: group.member_count, name: group.name })}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2.5 pt-2">
@@ -924,12 +920,12 @@ export function GroupDetailPage() {
                 runAction(
                   "restartCycle",
                   () => apiRequest(`/api/groups/${groupId}/restart-cycle`, { method: "POST" }),
-                  "New cycle started"
+                  t("groupDetail.startNewCycle")
                 );
               }}
             >
               <RotateCcw className="w-4 h-4 mr-2" />
-              Start New Cycle
+              {t("groupDetail.startNewCycle")}
             </Button>
             <Button
               variant="outline"
@@ -940,7 +936,7 @@ export function GroupDetailPage() {
               }}
             >
               <FileText className="w-4 h-4 mr-2" />
-              View Cycle Report
+              {t("groupDetail.viewReport")}
             </Button>
             <Button
               variant="ghost"
@@ -949,7 +945,7 @@ export function GroupDetailPage() {
                 setCelebrationDismissed(true);
               }}
             >
-              Continue Reviewing Group
+              {t("groupDetail.continueReviewing")}
             </Button>
           </div>
         </DialogContent>
@@ -959,14 +955,14 @@ export function GroupDetailPage() {
       <Dialog open={showSettingsDialog} onOpenChange={setShowSettingsDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit Group Settings</DialogTitle>
+            <DialogTitle>{t("groupDetail.editSettingsTitle")}</DialogTitle>
             <DialogDescription>
-              Update group details, status, and winner selection mode.
+              {t("groupDetail.editSettingsDesc")}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSaveSettings} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-group-name">Group Name</Label>
+              <Label htmlFor="edit-group-name">{t("groupDetail.groupNameLabel")}</Label>
               <Input
                 id="edit-group-name"
                 value={editForm.name}
@@ -975,7 +971,7 @@ export function GroupDetailPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-group-desc">Description</Label>
+              <Label htmlFor="edit-group-desc">{t("groupDetail.descLabel")}</Label>
               <Textarea
                 id="edit-group-desc"
                 rows={3}
@@ -985,7 +981,7 @@ export function GroupDetailPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>Group Status</Label>
+                <Label>{t("groupDetail.groupStatusLabel")}</Label>
                 <Select
                   value={editForm.status}
                   onValueChange={(value) => setEditForm({ ...editForm, status: value })}
@@ -994,15 +990,15 @@ export function GroupDetailPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="open">Open</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                    <SelectItem value="open">{translateStatus("open")}</SelectItem>
+                    <SelectItem value="active">{translateStatus("active")}</SelectItem>
+                    <SelectItem value="completed">{translateStatus("completed")}</SelectItem>
+                    <SelectItem value="cancelled">{translateStatus("cancelled")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label>Winner Mode</Label>
+                <Label>{t("groupDetail.winnerModeLabel")}</Label>
                 <Select
                   value={editForm.winner_selection_mode}
                   onValueChange={(value) => setEditForm({ ...editForm, winner_selection_mode: value })}
@@ -1011,18 +1007,18 @@ export function GroupDetailPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="random">Random Draw</SelectItem>
-                    <SelectItem value="manual">Manual Select</SelectItem>
+                    <SelectItem value="random">{t("groupDetail.randomDraw")}</SelectItem>
+                    <SelectItem value="manual">{t("groupDetail.manualSelect")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowSettingsDialog(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" className="bg-[#1E3A8A]" disabled={busyAction === "settings"}>
-                {busyAction === "settings" ? "Saving..." : "Save Changes"}
+                {busyAction === "settings" ? t("common.saving") : t("groupDetail.settingsSaved")}
               </Button>
             </DialogFooter>
           </form>
@@ -1033,32 +1029,32 @@ export function GroupDetailPage() {
       <Dialog open={showReportDialog} onOpenChange={setShowReportDialog}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Equb Cycle Report — {group.name}</DialogTitle>
-            <DialogDescription>Real-time ledger summary for this group.</DialogDescription>
+            <DialogTitle>{t("groupDetail.reportTitle", { name: group.name })}</DialogTitle>
+            <DialogDescription>{t("groupDetail.reportDesc")}</DialogDescription>
           </DialogHeader>
           {reportData && (
             <div className="space-y-4 text-sm">
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <p className="text-xs text-slate-500">Total Collected</p>
+                  <p className="text-xs text-slate-500">{t("groupDetail.totalCollected")}</p>
                   <p className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">
                     {formatBirr(reportData.total_collected || 0)}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <p className="text-xs text-slate-500">Total Paid Out</p>
+                  <p className="text-xs text-slate-500">{t("groupDetail.totalPaidOut")}</p>
                   <p className="text-lg font-bold text-[#1E3A8A] tabular-nums mt-0.5">
                     {formatBirr(reportData.total_paid_out || 0)}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <p className="text-xs text-slate-500">Completed Payments</p>
+                  <p className="text-xs text-slate-500">{t("groupDetail.completedPayments")}</p>
                   <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
                     {reportData.completed_payments || 0}
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <p className="text-xs text-slate-500">Pending Payments</p>
+                  <p className="text-xs text-slate-500">{t("groupDetail.pendingPayments")}</p>
                   <p className="text-lg font-bold text-amber-700 tabular-nums mt-0.5">
                     {reportData.pending_payments || 0}
                   </p>
@@ -1067,7 +1063,7 @@ export function GroupDetailPage() {
             </div>
           )}
           <DialogFooter>
-            <Button onClick={() => setShowReportDialog(false)}>Close</Button>
+            <Button onClick={() => setShowReportDialog(false)}>{t("common.close")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1080,7 +1076,7 @@ export function GroupDetailPage() {
             <AlertDialogDescription>{confirmState?.description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className={
                 confirmState?.destructive
@@ -1093,7 +1089,7 @@ export function GroupDetailPage() {
                 if (action) await action();
               }}
             >
-              {confirmState?.confirmLabel || "Confirm"}
+              {confirmState?.confirmLabel || t("common.confirm")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 
 import { cn } from "./utils";
 import { Button } from "./button";
+import { useI18n } from "../../providers/I18nProvider";
 
 
 
@@ -175,6 +176,7 @@ function CarouselPrevious({
   size = "icon",
   ...props
 }) {
+  const { t } = useI18n();
   const { orientation, scrollPrev, canScrollPrev } = useCarousel();
 
   return (
@@ -194,7 +196,7 @@ function CarouselPrevious({
       {...props}>
       
       <ArrowLeft />
-      <span className="sr-only">Previous slide</span>
+      <span className="sr-only">{t("common.previousSlide")}</span>
     </Button>);
 
 }
@@ -205,6 +207,7 @@ function CarouselNext({
   size = "icon",
   ...props
 }) {
+  const { t } = useI18n();
   const { orientation, scrollNext, canScrollNext } = useCarousel();
 
   return (
@@ -224,7 +227,7 @@ function CarouselNext({
       {...props}>
       
       <ArrowRight />
-      <span className="sr-only">Next slide</span>
+      <span className="sr-only">{t("common.nextSlide")}</span>
     </Button>);
 
 }

@@ -8,10 +8,10 @@ export function NotFoundPage() {
   return (
     <main className="min-h-screen bg-[#0F172A] flex items-center justify-center p-4 text-white">
       <div className="text-center max-w-md space-y-5">
-        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">Error 404</p>
-        <h1 className="text-4xl sm:text-6xl font-bold tracking-tight">Page not found</h1>
+        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">{t("common.notFoundCode")}</p>
+        <h1 className="text-4xl sm:text-6xl font-bold tracking-tight">{t("common.notFoundTitle")}</h1>
         <p className="text-slate-300 text-base leading-relaxed">
-          The page you&apos;re looking for doesn&apos;t exist or may have been moved.
+          {t("common.notFoundDescription")}
         </p>
         <div className="flex flex-col sm:flex-row justify-center gap-3 pt-2">
           <Link to="/">

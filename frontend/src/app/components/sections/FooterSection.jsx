@@ -67,13 +67,13 @@ function FooterSection() {
             </h2>
             <ul className="space-y-2 text-sm">
               <li>
-                <Link to="/privacy" className="hover:text-white transition-colors">{t("footer.privacyPolicy")}</Link>
+                <Link to="/legal/privacy" className="hover:text-white transition-colors">{t("footer.privacyPolicy")}</Link>
               </li>
               <li>
-                <Link to="/terms" className="hover:text-white transition-colors">{t("footer.termsOfService")}</Link>
+                <Link to="/legal/terms" className="hover:text-white transition-colors">{t("footer.termsOfService")}</Link>
               </li>
               <li>
-                <Link to="/security" className="hover:text-white transition-colors">{t("footer.securityAudit")}</Link>
+                <Link to="/legal/security" className="hover:text-white transition-colors">{t("footer.securityAudit")}</Link>
               </li>
             </ul>
           </div>

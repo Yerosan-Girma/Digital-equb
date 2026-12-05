@@ -63,7 +63,7 @@ export function ProfilePage() {
           navigate("/login", { replace: true });
           return;
         }
-        toast.error(err.message || "Failed to load profile");
+        toast.error(t("profilePage.loadFailed"));
       } finally {
         setLoading(false);
       }
@@ -92,10 +92,10 @@ export function ProfilePage() {
       setUser((prev) => ({ ...(prev || {}), ...response.user }));
       const origKb = (originalBytes / 1024).toFixed(0);
       const outKb = (resizedBytes / 1024).toFixed(1);
-      setResizeNote(`Optimized from ${origKb} KB to ${outKb} KB (${width}x${height})`);
-      toast.success(`Profile photo resized to ${outKb} KB and saved`);
-    } catch (err) {
-      toast.error(err.message || "Could not process profile photo");
+      setResizeNote(t("profilePage.resizeNote", { original: origKb, size: outKb, width, height }));
+      toast.success(t("profilePage.photoResizedSaved", { size: outKb }));
+    } catch {
+      toast.error(t("profilePage.photoProcessFailed"));
     } finally {
       setSavingAvatar(false);
     }
@@ -111,9 +111,9 @@ export function ProfilePage() {
       setProfile((current) => ({ ...current, ...response.user, avatar_url: "" }));
       setUser((prev) => ({ ...(prev || {}), ...response.user, avatar_url: null }));
       setResizeNote("");
-      toast.success("Profile photo removed");
-    } catch (err) {
-      toast.error(err.message || "Could not remove profile photo");
+      toast.success(t("profilePage.photoRemoved"));
+    } catch {
+      toast.error(t("profilePage.photoRemoveFailed"));
     } finally {
       setSavingAvatar(false);
     }
@@ -122,7 +122,7 @@ export function ProfilePage() {
   async function handleUpdateProfile(e) {
     e.preventDefault();
     if (!profile.full_name?.trim()) {
-      toast.error("Full name cannot be empty.");
+      toast.error(t("profilePage.nameRequired"));
       return;
     }
 
@@ -139,9 +139,9 @@ export function ProfilePage() {
       });
       setProfile((current) => ({ ...current, ...response.user }));
       setUser((prev) => ({ ...(prev || {}), ...response.user }));
-      toast.success("Profile updated successfully");
-    } catch (err) {
-      toast.error(err.message || "Could not update profile");
+      toast.success(t("profilePage.profileSaved"));
+    } catch {
+      toast.error(t("profilePage.profileSaveFailed"));
     } finally {
       setSavingProfile(false);
     }
@@ -150,11 +150,11 @@ export function ProfilePage() {
   async function handleChangePassword(e) {
     e.preventDefault();
     if (passwords.new.length < 6) {
-      toast.error("New password must be at least 6 characters.");
+      toast.error(t("profilePage.passwordMinCharsError"));
       return;
     }
     if (passwords.new !== passwords.confirm) {
-      toast.error("New passwords do not match.");
+      toast.error(t("profilePage.passwordMismatchError"));
       return;
     }
 
@@ -168,9 +168,9 @@ export function ProfilePage() {
         },
       });
       setPasswords({ current: "", new: "", confirm: "" });
-      toast.success("Password changed successfully");
-    } catch (err) {
-      toast.error(err.message || "Failed to change password");
+      toast.success(t("profilePage.passwordChanged"));
+    } catch {
+      toast.error(t("profilePage.passwordChangeFailed"));
     } finally {
       setSavingPassword(false);
     }
@@ -190,9 +190,9 @@ export function ProfilePage() {
       });
 
       setProfile((current) => ({ ...current, ...response.preferences }));
-      toast.success("Notification preferences saved");
-    } catch (err) {
-      toast.error(err.message || "Could not save notification preferences");
+      toast.success(t("profilePage.prefsSaved"));
+    } catch {
+      toast.error(t("profilePage.prefsSaveFailed"));
     } finally {
       setSavingPrefs(false);
     }
@@ -362,7 +362,7 @@ export function ProfilePage() {
                   <Input
                     id="phone"
                     type="tel"
-                    placeholder="+251911234567"
+                    placeholder={t("auth.phonePlaceholder")}
                     value={profile.phone || ""}
                     onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
                     className="h-11 sm:h-10"

@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
 import { RootLayout } from "./layouts/RootLayout";
 import { HomePage } from "./pages/HomePage";
+import { useI18n } from "./providers/I18nProvider";
 
 const DashboardLayout = lazy(() =>
   import("./layouts/DashboardLayout").then((m) => ({ default: m.DashboardLayout }))
@@ -46,13 +47,17 @@ const FeaturesPage = lazy(() =>
 const SupportPage = lazy(() =>
   import("./pages/SupportPage").then((m) => ({ default: m.SupportPage }))
 );
+const LegalPage = lazy(() =>
+  import("./pages/LegalPage").then((m) => ({ default: m.LegalPage }))
+);
 
 function PageLoadingFallback() {
+  const { t } = useI18n();
   return (
     <div className="min-h-[60vh] flex items-center justify-center">
       <div className="flex flex-col items-center gap-3 text-slate-600">
         <div className="animate-spin rounded-full h-7 w-7 border-2 border-slate-200 border-t-[#1E3A8A]" />
-        <span className="text-xs font-medium">Loading...</span>
+        <span className="text-xs font-medium">{t("common.loadingPage")}</span>
       </div>
     </div>
   );
@@ -72,6 +77,7 @@ export const router = createBrowserRouter([
       { path: "contact", element: <Suspense fallback={<PageLoadingFallback />}><ContactPage /></Suspense> },
       { path: "features", element: <Suspense fallback={<PageLoadingFallback />}><FeaturesPage /></Suspense> },
       { path: "support", element: <Suspense fallback={<PageLoadingFallback />}><SupportPage /></Suspense> },
+      { path: "legal/:page", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage /></Suspense> },
     ],
   },
   {

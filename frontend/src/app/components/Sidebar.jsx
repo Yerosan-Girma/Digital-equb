@@ -27,7 +27,7 @@ export function Sidebar() {
         <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           {t("workspace.memberWorkspace")}
         </p>
-        <nav className="space-y-1" aria-label="Dashboard Navigation">
+        <nav className="space-y-1" aria-label={t("workspace.memberWorkspace")}>
           {menuItems.map((item) => {
             const isActive =
               item.path === "/dashboard"

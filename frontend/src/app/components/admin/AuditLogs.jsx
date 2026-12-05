@@ -71,7 +71,7 @@ const AuditLogs = () => {
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setError(err.message || 'Failed to load audit logs');
+        setError(t('admin.messages.auditLogsLoadFailed'));
       }
     } finally {
       setLoading(false);
@@ -86,24 +86,26 @@ const AuditLogs = () => {
 
   const getActionBadge = (actionType) => {
     const config = {
-      user_ban: { color: 'bg-red-50 text-red-700 border-red-200', label: 'User Suspend' },
-      user_unban: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: 'User Restore' },
-      user_update: { color: 'bg-blue-50 text-blue-700 border-blue-200', label: 'User Update' },
-      user_delete: { color: 'bg-red-50 text-red-700 border-red-200', label: 'User Soft Delete' },
-      user_hard_delete: { color: 'bg-red-50 text-red-700 border-red-200', label: 'User Hard Delete' },
-      group_update: { color: 'bg-blue-50 text-blue-700 border-blue-200', label: 'Group Update' },
-      group_force_close: { color: 'bg-amber-50 text-amber-700 border-amber-200', label: 'Force Close' },
-      group_delete: { color: 'bg-red-50 text-red-700 border-red-200', label: 'Group Delete' },
-      payment_refund: { color: 'bg-indigo-50 text-indigo-700 border-indigo-200', label: 'Payment Refund' },
-      payment_delete: { color: 'bg-red-50 text-red-700 border-red-200', label: 'Payment Delete' },
-      payout_delete: { color: 'bg-red-50 text-red-700 border-red-200', label: 'Payout Delete' },
-      role_assign: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: 'Role Assign' },
-      role_revoke: { color: 'bg-amber-50 text-amber-700 border-amber-200', label: 'Role Revoke' },
-    }[actionType] || { color: 'bg-slate-100 text-slate-700 border-slate-200', label: actionType || 'Action' };
+      user_ban: { color: 'bg-red-50 text-red-700 border-red-200' },
+      user_unban: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      user_update: { color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      user_delete: { color: 'bg-red-50 text-red-700 border-red-200' },
+      user_hard_delete: { color: 'bg-red-50 text-red-700 border-red-200' },
+      group_update: { color: 'bg-blue-50 text-blue-700 border-blue-200' },
+      group_force_close: { color: 'bg-amber-50 text-amber-700 border-amber-200' },
+      group_delete: { color: 'bg-red-50 text-red-700 border-red-200' },
+      payment_refund: { color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+      payment_delete: { color: 'bg-red-50 text-red-700 border-red-200' },
+      payout_delete: { color: 'bg-red-50 text-red-700 border-red-200' },
+      role_assign: { color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+      role_revoke: { color: 'bg-amber-50 text-amber-700 border-amber-200' },
+    }[actionType] || { color: 'bg-slate-100 text-slate-700 border-slate-200' };
 
     return (
       <Badge variant="outline" className={config.color}>
-        {config.label}
+        {t(`admin.auditActions.${actionType}`) !== `admin.auditActions.${actionType}`
+          ? t(`admin.auditActions.${actionType}`)
+          : actionType || t('admin.columns.action')}
       </Badge>
     );
   };
@@ -154,16 +156,19 @@ const AuditLogs = () => {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t('common.all')}</SelectItem>
-            <SelectItem value="user_ban">User Suspend</SelectItem>
-            <SelectItem value="user_unban">User Restore</SelectItem>
-            <SelectItem value="user_update">User Update</SelectItem>
-            <SelectItem value="user_delete">User Soft Delete</SelectItem>
-            <SelectItem value="group_update">Group Update</SelectItem>
-            <SelectItem value="group_force_close">Force Close</SelectItem>
-            <SelectItem value="group_delete">Group Delete</SelectItem>
-            <SelectItem value="payment_refund">Payment Refund</SelectItem>
-            <SelectItem value="role_assign">Role Assign</SelectItem>
-            <SelectItem value="role_revoke">Role Revoke</SelectItem>
+            <SelectItem value="user_ban">{t('admin.auditActions.user_ban')}</SelectItem>
+            <SelectItem value="user_unban">{t('admin.auditActions.user_unban')}</SelectItem>
+            <SelectItem value="user_update">{t('admin.auditActions.user_update')}</SelectItem>
+            <SelectItem value="user_delete">{t('admin.auditActions.user_delete')}</SelectItem>
+            <SelectItem value="user_hard_delete">{t('admin.auditActions.user_hard_delete')}</SelectItem>
+            <SelectItem value="group_update">{t('admin.auditActions.group_update')}</SelectItem>
+            <SelectItem value="group_force_close">{t('admin.auditActions.group_force_close')}</SelectItem>
+            <SelectItem value="group_delete">{t('admin.auditActions.group_delete')}</SelectItem>
+            <SelectItem value="payment_refund">{t('admin.auditActions.payment_refund')}</SelectItem>
+            <SelectItem value="payment_delete">{t('admin.auditActions.payment_delete')}</SelectItem>
+            <SelectItem value="payout_delete">{t('admin.auditActions.payout_delete')}</SelectItem>
+            <SelectItem value="role_assign">{t('admin.auditActions.role_assign')}</SelectItem>
+            <SelectItem value="role_revoke">{t('admin.auditActions.role_revoke')}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -196,7 +201,7 @@ const AuditLogs = () => {
                         variant="outline"
                         size="sm"
                         className="h-8 px-2.5 shrink-0"
-                        aria-label={`Inspect audit log ${log.id}`}
+                        aria-label={t("admin.ui.inspectAuditLog", { id: log.id })}
                         onClick={() => {
                           setSelectedLog(log);
                           setShowDetailsDialog(true);
@@ -273,7 +278,7 @@ const AuditLogs = () => {
                           <Button
                             variant="ghost"
                             size="sm"
-                            aria-label={`Inspect audit log ${log.id}`}
+                            aria-label={t("admin.ui.inspectAuditLog", { id: log.id })}
                             onClick={() => {
                               setSelectedLog(log);
                               setShowDetailsDialog(true);
@@ -320,24 +325,24 @@ const AuditLogs = () => {
       <Dialog open={showDetailsDialog} onOpenChange={setShowDetailsDialog}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Audit Log Details</DialogTitle>
-            <DialogDescription>Recorded administrative action metadata</DialogDescription>
+            <DialogTitle>{t('admin.ui.auditDetails')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.recordedActionMetadata')}</DialogDescription>
           </DialogHeader>
           {selectedLog && (
             <div className="space-y-4 text-sm">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label className="text-xs text-slate-500">Action</Label>
+                  <Label className="text-xs text-slate-500">{t('admin.columns.action')}</Label>
                   <div className="mt-1">{getActionBadge(selectedLog.action_type)}</div>
                 </div>
                 <div>
-                  <Label className="text-xs text-slate-500">Target</Label>
+                  <Label className="text-xs text-slate-500">{t('admin.columns.target')}</Label>
                   <p className="font-medium capitalize mt-1">
                     {selectedLog.target_type} #{selectedLog.target_id}
                   </p>
                 </div>
                 <div>
-                  <Label className="text-xs text-slate-500">Administrator</Label>
+                  <Label className="text-xs text-slate-500">{t('admin.columns.administrator')}</Label>
                   <p className="font-medium mt-0.5">
                     {selectedLog.admin_name || `Admin #${selectedLog.admin_user_id}`}
                   </p>
@@ -346,14 +351,14 @@ const AuditLogs = () => {
                   )}
                 </div>
                 <div>
-                  <Label className="text-xs text-slate-500">Timestamp</Label>
+                  <Label className="text-xs text-slate-500">{t('admin.columns.timestamp')}</Label>
                   <p className="mt-0.5">{formatDateTime(selectedLog.created_at)}</p>
                 </div>
               </div>
 
               {selectedLog.details && (
                 <div>
-                  <Label className="text-xs text-slate-500">Payload</Label>
+                  <Label className="text-xs text-slate-500">{t('admin.ui.payload')}</Label>
                   <pre className="mt-1.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 overflow-x-auto max-h-60">
                     {formatDetails(selectedLog.details)}
                   </pre>

@@ -97,7 +97,7 @@ const UserManagement = () => {
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
-        setError(err.message || 'Failed to load users');
+        setError(t('admin.messages.usersLoadFailed'));
       }
     } finally {
       setLoading(false);
@@ -135,10 +135,10 @@ const UserManagement = () => {
         setShowBanDialog(false);
         setPassword('');
         setSelectedUser(null);
-        toast.success('User suspended');
+        toast.success(t('admin.messages.userSuspended'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to suspend user');
+      toast.error(t('admin.messages.userSuspendFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -153,10 +153,10 @@ const UserManagement = () => {
       });
       if (response.success) {
         setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, is_active: 1 } : u)));
-        toast.success('User restored');
+        toast.success(t('admin.messages.userRestored'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to restore user');
+      toast.error(t('admin.messages.userRestoreFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -177,10 +177,10 @@ const UserManagement = () => {
         setShowAssignAdminDialog(false);
         setPassword('');
         setSelectedUser(null);
-        toast.success('Admin role assigned');
+        toast.success(t('admin.messages.adminAssigned'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to assign admin role');
+      toast.error(t('admin.messages.adminAssignFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -199,10 +199,10 @@ const UserManagement = () => {
         setShowDeleteDialog(false);
         setPassword('');
         setSelectedUser(null);
-        toast.success('User deactivated');
+        toast.success(t('admin.messages.userDeactivated'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to delete user');
+      toast.error(t('admin.messages.userDeactivateFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -221,10 +221,10 @@ const UserManagement = () => {
         setShowHardDeleteDialog(false);
         setPassword('');
         setSelectedUser(null);
-        toast.success('User permanently deleted');
+        toast.success(t('admin.messages.userDeleted'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to permanently delete user');
+      toast.error(t('admin.messages.userDeleteFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -247,10 +247,10 @@ const UserManagement = () => {
         setShowRevokeAdminDialog(false);
         setPassword('');
         setSelectedUser(null);
-        toast.success('Admin role revoked');
+        toast.success(t('admin.messages.adminRevoked'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to revoke admin role');
+      toast.error(t('admin.messages.adminRevokeFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -272,10 +272,10 @@ const UserManagement = () => {
         );
         setShowEditDialog(false);
         setSelectedUser(null);
-        toast.success('User updated');
+        toast.success(t('admin.messages.userUpdated'));
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to update user');
+      toast.error(t('admin.messages.userUpdateFailed'));
     } finally {
       setActionLoading(false);
     }
@@ -430,8 +430,8 @@ const UserManagement = () => {
                           </AvatarFallback>
                         </Avatar>
                         <div>
-                          <p className="font-medium text-sm text-slate-900">{user.full_name || 'Unknown'}</p>
-                          <p className="text-xs text-slate-500">ID #{user.id}</p>
+                        <p className="font-medium text-sm text-slate-900">{user.full_name || t('admin.ui.unknownUser')}</p>
+                          <p className="text-xs text-slate-500">{t('admin.ui.id', { id: user.id })}</p>
                         </div>
                       </div>
                     </TableCell>
@@ -446,12 +446,12 @@ const UserManagement = () => {
                       {user.is_active === 1 ? (
                         <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">
                           <UserCheck className="h-3 w-3 mr-1" />
-                          Active
+                          {translateStatus('active')}
                         </Badge>
                       ) : (
                         <Badge className="bg-red-50 text-red-700 border-red-200">
                           <Ban className="h-3 w-3 mr-1" />
-                          Suspended
+                          {translateStatus('suspended')}
                         </Badge>
                       )}
                     </TableCell>
@@ -459,10 +459,10 @@ const UserManagement = () => {
                       {user.roles?.includes('admin') ? (
                         <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
                           <Shield className="h-3 w-3 mr-1" />
-                          Admin
+                          {t('common.admin')}
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-slate-600">Member</Badge>
+                        <Badge variant="outline" className="text-slate-600">{t('admin.ui.member')}</Badge>
                       )}
                     </TableCell>
                     <TableCell>
@@ -478,21 +478,21 @@ const UserManagement = () => {
                           )}
                         </div>
                       ) : (
-                        <span className="text-slate-400 text-xs">None</span>
+                        <span className="text-slate-400 text-xs">{t('admin.ui.none')}</span>
                       )}
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">{formatDate(user.created_at)}</TableCell>
                     <TableCell className="text-right pr-5">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm" aria-label={`Actions for ${user.full_name}`}>
+                          <Button variant="ghost" size="sm" aria-label={t("admin.ui.actionsForUser", { name: user.full_name })}>
                             <MoreVertical className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => openEdit(user)}>
                             <Edit className="h-4 w-4 mr-2" />
-                            Edit Details
+                            {t('admin.edit')}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           {user.is_active === 1 ? (
@@ -505,7 +505,7 @@ const UserManagement = () => {
                               }}
                             >
                               <Ban className="h-4 w-4 mr-2" />
-                              Suspend User
+                              {t('admin.suspend')}
                             </DropdownMenuItem>
                           ) : (
                             <DropdownMenuItem
@@ -513,7 +513,7 @@ const UserManagement = () => {
                               onClick={() => handleUnbanUser(user.id)}
                             >
                               <UserCheck className="h-4 w-4 mr-2" />
-                              Restore User
+                              {t('admin.ui.restoreUser')}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />
@@ -526,7 +526,7 @@ const UserManagement = () => {
                               }}
                             >
                               <Shield className="h-4 w-4 mr-2" />
-                              Assign Admin Role
+                              {t('admin.grantAdmin')}
                             </DropdownMenuItem>
                           )}
                           {user.roles?.includes('admin') && Number(user.id) !== Number(currentUser?.id) && (
@@ -539,7 +539,7 @@ const UserManagement = () => {
                               }}
                             >
                               <ShieldOff className="h-4 w-4 mr-2" />
-                              Revoke Admin Role
+                              {t('admin.revokeAdmin')}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />
@@ -552,7 +552,7 @@ const UserManagement = () => {
                             }}
                           >
                             <UserX className="h-4 w-4 mr-2" />
-                            Soft Delete (Anonymize)
+                            {t('admin.softDelete')}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             className="text-red-600"
@@ -563,7 +563,7 @@ const UserManagement = () => {
                             }}
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
-                            Permanently Delete
+                            {t('admin.permanentDelete')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -606,12 +606,12 @@ const UserManagement = () => {
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit User</DialogTitle>
-            <DialogDescription>Update profile information for {selectedUser?.full_name}.</DialogDescription>
+            <DialogTitle>{t('admin.ui.editUserTitle')}</DialogTitle>
+            <DialogDescription>{t('admin.ui.editUserDesc', { name: selectedUser?.full_name })}</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleUpdateUser} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="edit-user-name">Full Name</Label>
+              <Label htmlFor="edit-user-name">{t('admin.ui.fullName')}</Label>
               <Input
                 id="edit-user-name"
                 value={editForm.full_name}
@@ -620,7 +620,7 @@ const UserManagement = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-user-email">Email</Label>
+              <Label htmlFor="edit-user-email">{t('admin.ui.email')}</Label>
               <Input
                 id="edit-user-email"
                 type="email"
@@ -630,7 +630,7 @@ const UserManagement = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-user-phone">Phone</Label>
+              <Label htmlFor="edit-user-phone">{t('admin.ui.phone')}</Label>
               <Input
                 id="edit-user-phone"
                 value={editForm.phone}
@@ -638,7 +638,7 @@ const UserManagement = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="edit-user-bio">Bio</Label>
+              <Label htmlFor="edit-user-bio">{t('admin.ui.bio')}</Label>
               <Input
                 id="edit-user-bio"
                 value={editForm.bio}
@@ -646,7 +646,7 @@ const UserManagement = () => {
               />
             </div>
             <div className="flex items-center justify-between p-3 rounded-xl border border-slate-200">
-              <Label htmlFor="edit-user-active">Active Account</Label>
+              <Label htmlFor="edit-user-active">{t('admin.ui.activeAccount')}</Label>
               <Switch
                 id="edit-user-active"
                 checked={editForm.is_active === 1}
@@ -655,10 +655,10 @@ const UserManagement = () => {
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowEditDialog(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="submit" className="bg-[#1E3A8A]" disabled={actionLoading}>
-                {actionLoading ? 'Saving...' : 'Save Changes'}
+                {actionLoading ? t('admin.ui.saving') : t('admin.ui.saveChanges')}
               </Button>
             </DialogFooter>
           </form>
@@ -670,9 +670,9 @@ const UserManagement = () => {
         {
           open: showBanDialog,
           setOpen: setShowBanDialog,
-          title: 'Suspend User',
-          desc: `Suspend ${selectedUser?.full_name}? They will no longer be able to sign in.`,
-          label: 'Suspend User',
+          title: t('admin.ui.suspendUser'),
+          desc: t('admin.ui.suspendUserDesc', { name: selectedUser?.full_name }),
+          label: t('admin.ui.suspendUser'),
           destructive: true,
           requirePass: false,
           onRun: () => handleBanUser(selectedUser?.id),
@@ -680,9 +680,9 @@ const UserManagement = () => {
         {
           open: showDeleteDialog,
           setOpen: setShowDeleteDialog,
-          title: 'Soft Delete User',
-          desc: `Deactivate and anonymize ${selectedUser?.full_name}. This cannot be undone.`,
-          label: 'Deactivate User',
+          title: t('admin.ui.softDeleteUser'),
+          desc: t('admin.ui.softDeleteUserDesc', { name: selectedUser?.full_name }),
+          label: t('admin.ui.deactivateUser'),
           destructive: true,
           requirePass: false,
           onRun: () => handleDeleteUser(selectedUser?.id),
@@ -690,9 +690,9 @@ const UserManagement = () => {
         {
           open: showHardDeleteDialog,
           setOpen: setShowHardDeleteDialog,
-          title: 'Permanently Delete User',
-          desc: `Permanently delete ${selectedUser?.full_name} and remove their roles and memberships.`,
-          label: 'Permanently Delete',
+          title: t('admin.ui.permanentlyDeleteUser'),
+          desc: t('admin.ui.permanentlyDeleteUserDesc', { name: selectedUser?.full_name }),
+          label: t('admin.ui.permanentlyDeleteUser'),
           destructive: true,
           requirePass: false,
           icon: AlertTriangle,
@@ -701,9 +701,9 @@ const UserManagement = () => {
         {
           open: showAssignAdminDialog,
           setOpen: setShowAssignAdminDialog,
-          title: 'Assign Admin Role',
-          desc: `Grant platform administrator privileges to ${selectedUser?.full_name}.`,
-          label: 'Assign Admin Role',
+          title: t('admin.ui.assignAdminRole'),
+          desc: t('admin.ui.assignAdminRoleDesc', { name: selectedUser?.full_name }),
+          label: t('admin.ui.assignAdminRole'),
           destructive: false,
           requirePass: false,
           onRun: () => handleAssignAdminRole(selectedUser?.id),
@@ -711,9 +711,9 @@ const UserManagement = () => {
         {
           open: showRevokeAdminDialog,
           setOpen: setShowRevokeAdminDialog,
-          title: 'Revoke Admin Role',
-          desc: `Remove administrator privileges from ${selectedUser?.full_name}.`,
-          label: 'Revoke Admin Role',
+          title: t('admin.ui.revokeAdminRole'),
+          desc: t('admin.ui.revokeAdminRoleDesc', { name: selectedUser?.full_name }),
+          label: t('admin.ui.revokeAdminRole'),
           destructive: true,
           requirePass: false,
           onRun: () => handleRevokeAdminRole(selectedUser?.id),
@@ -729,18 +729,18 @@ const UserManagement = () => {
               <DialogDescription>{cfg.desc}</DialogDescription>
             </DialogHeader>
             <div className="space-y-1.5">
-              <Label htmlFor={`confirm-pass-${cfg.title}`}>Admin Password (optional for OAuth)</Label>
+              <Label htmlFor={`confirm-pass-${cfg.title}`}>{t('admin.ui.adminPasswordOptionalOAuth')}</Label>
               <Input
                 id={`confirm-pass-${cfg.title}`}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Confirm your password"
+                placeholder={t('admin.ui.confirmYourPassword')}
               />
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => cfg.setOpen(false)}>
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 variant={cfg.destructive ? 'destructive' : 'default'}
@@ -748,7 +748,7 @@ const UserManagement = () => {
                 onClick={cfg.onRun}
                 disabled={actionLoading}
               >
-                {actionLoading ? 'Processing...' : cfg.label}
+                {actionLoading ? t('admin.ui.processing') : cfg.label}
               </Button>
             </DialogFooter>
           </DialogContent>

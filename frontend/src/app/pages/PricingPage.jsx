@@ -15,7 +15,7 @@ export function PricingPage() {
           title={t("pricing.pageTitle")}
           description={t("pricing.pageSubtitle")}
         />
-        <PricingSection />
+        <PricingSection detail />
       </main>
       <FooterSection />
     </div>
