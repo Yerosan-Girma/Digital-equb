@@ -11,9 +11,6 @@ const UserRouteProtection = lazy(() => import("./components/UserRouteProtection"
 
 const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
 const SignupPage = lazy(() => import("./pages/SignupPage").then((m) => ({ default: m.SignupPage })));
-const ForgotPasswordPage = lazy(() =>
-  import("./pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage }))
-);
 const DashboardPage = lazy(() =>
   import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage }))
 );
@@ -49,7 +46,6 @@ const FeaturesPage = lazy(() =>
 const SupportPage = lazy(() =>
   import("./pages/SupportPage").then((m) => ({ default: m.SupportPage }))
 );
-const LegalPage = lazy(() => import("./pages/LegalPage").then((m) => ({ default: m.LegalPage })));
 
 function PageLoadingFallback() {
   return (
@@ -70,16 +66,12 @@ export const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: "login", element: <Suspense fallback={<PageLoadingFallback />}><LoginPage /></Suspense> },
       { path: "signup", element: <Suspense fallback={<PageLoadingFallback />}><SignupPage /></Suspense> },
-      { path: "forgot-password", element: <Suspense fallback={<PageLoadingFallback />}><ForgotPasswordPage /></Suspense> },
       { path: "about", element: <Suspense fallback={<PageLoadingFallback />}><AboutPage /></Suspense> },
       { path: "how-it-works", element: <Suspense fallback={<PageLoadingFallback />}><HowItWorksPage /></Suspense> },
       { path: "pricing", element: <Suspense fallback={<PageLoadingFallback />}><PricingPage /></Suspense> },
       { path: "contact", element: <Suspense fallback={<PageLoadingFallback />}><ContactPage /></Suspense> },
       { path: "features", element: <Suspense fallback={<PageLoadingFallback />}><FeaturesPage /></Suspense> },
       { path: "support", element: <Suspense fallback={<PageLoadingFallback />}><SupportPage /></Suspense> },
-      { path: "privacy", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage topic="privacy" /></Suspense> },
-      { path: "terms", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage topic="terms" /></Suspense> },
-      { path: "security", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage topic="security" /></Suspense> },
     ],
   },
   {
