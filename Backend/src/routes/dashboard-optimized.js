@@ -2,234 +2,267 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/db');
 const { authenticate } = require('../middleware/auth');
+const { deriveDisplayStatus } = require('../utils/equb');
 
-// GET /api/dashboard/combined - Single optimized query for all dashboard data
+function normalizeDashboardGroup(group) {
+  const memberCount = Number(group.member_count ?? group.current_members ?? 0);
+  const currentRound = Number(group.current_round_number || 0);
+  const totalRounds = Number(group.cycle_total_rounds || group.max_members || memberCount || 0);
+
+  return {
+    ...group,
+    member_count: memberCount,
+    total_rounds: totalRounds,
+    current_round_number: currentRound,
+    progress_percentage: totalRounds > 0 ? Math.min(100, Math.round((currentRound / totalRounds) * 100)) : 0,
+    display_status: deriveDisplayStatus({ ...group, member_count: memberCount }),
+    is_public: Boolean(group.is_public),
+  };
+}
+
+async function fetchUserStats(userId) {
+  const [[groupStatsRows], [paymentStatsRows], [payoutStatsRows], [notifStatsRows]] = await Promise.all([
+    pool.query(
+      `SELECT
+         COUNT(*) AS total_groups,
+         SUM(CASE WHEN g.status = 'active' THEN 1 ELSE 0 END) AS active_groups,
+         SUM(CASE WHEN g.status = 'open' THEN 1 ELSE 0 END) AS open_groups,
+         SUM(CASE WHEN g.status = 'completed' THEN 1 ELSE 0 END) AS completed_groups,
+         SUM(CASE WHEN gm.role = 'admin' THEN 1 ELSE 0 END) AS groups_as_admin
+       FROM group_members gm
+       JOIN equb_groups g ON gm.group_id = g.id
+       WHERE gm.user_id = ?`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) AS total_contributed,
+         COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) AS pending_amount,
+         COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending_payments,
+         COUNT(CASE WHEN status = 'completed' THEN 1 END) AS completed_payments
+       FROM payments
+       WHERE payer_id = ?`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0) AS total_received,
+         COALESCE(SUM(CASE WHEN status = 'scheduled' THEN amount ELSE 0 END), 0) AS upcoming_payout,
+         COUNT(CASE WHEN status = 'scheduled' THEN 1 END) AS scheduled_payouts
+       FROM payouts
+       WHERE recipient_id = ?`,
+      [userId]
+    ),
+    pool.query(
+      `SELECT COUNT(*) AS unread_notifications
+       FROM notifications
+       WHERE user_id = ? AND is_read = 0`,
+      [userId]
+    ),
+  ]);
+
+  const g = groupStatsRows[0] || {};
+  const p = paymentStatsRows[0] || {};
+  const po = payoutStatsRows[0] || {};
+  const n = notifStatsRows[0] || {};
+
+  return {
+    groups: {
+      total_groups: Number(g.total_groups || 0),
+      active_groups: Number(g.active_groups || 0),
+      open_groups: Number(g.open_groups || 0),
+      completed_groups: Number(g.completed_groups || 0),
+      groups_as_admin: Number(g.groups_as_admin || 0),
+    },
+    payments: {
+      total_contributed: Number(p.total_contributed || 0),
+      pending_amount: Number(p.pending_amount || 0),
+      pending_payments: Number(p.pending_payments || 0),
+      completed_payments: Number(p.completed_payments || 0),
+    },
+    payouts: {
+      total_received: Number(po.total_received || 0),
+      upcoming_payout: Number(po.upcoming_payout || 0),
+      scheduled_payouts: Number(po.scheduled_payouts || 0),
+    },
+    unread_notifications: Number(n.unread_notifications || 0),
+  };
+}
+
+// GET /api/dashboard-optimized/combined - Parallelized exact queries for dashboard overview
 router.get('/combined', authenticate, async (req, res, next) => {
   try {
     const userId = req.user.id;
     const start = Date.now();
 
-    // Single consolidated query - replaces 4 separate queries
-    const [dashboardData] = await pool.query(`
-      SELECT 
-        -- Group Statistics
-        COUNT(DISTINCT g.id) AS total_groups,
-        SUM(CASE WHEN g.status = 'active' THEN 1 ELSE 0 END) AS active_groups,
-        SUM(CASE WHEN gm.role = 'admin' THEN 1 ELSE 0 END) AS groups_as_admin,
-        
-        -- Payment Statistics  
-        SUM(CASE WHEN p.status = 'completed' THEN p.amount ELSE 0 END) AS total_contributed,
-        SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) AS pending_amount,
-        COUNT(CASE WHEN p.status = 'pending' THEN 1 END) AS pending_payments,
-        
-        -- Payout Statistics
-        SUM(CASE WHEN po.status = 'paid' THEN po.amount ELSE 0 END) AS total_received,
-        SUM(CASE WHEN po.status = 'scheduled' THEN po.amount ELSE 0 END) AS upcoming_payout,
-        COUNT(CASE WHEN po.status = 'scheduled' THEN 1 END) AS scheduled_payouts,
-        
-        -- Notification Statistics
-        COUNT(CASE WHEN n.is_read = 0 THEN 1 END) AS unread_notifications,
-        
-        -- Recent Groups (limited to 5)
-        GROUP_CONCAT(
-          DISTINCT CONCAT(
-            '{"id":', g.id,
-            ',"name":"', REPLACE(g.name, '"', '\\"'),
-            '","status":"', g.status,
-            '","contribution_amount":', IFNULL(g.contribution_amount, 0),
-            ',"frequency":"', IFNULL(g.frequency, ''),
-            '","role":"', IFNULL(gm.role, ''),
-            '","member_count":', (
-              SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id
-            ),
-            ',"max_members":', IFNULL(g.max_members, 0),
-            ',"joined_at":"', IFNULL(gm.joined_at, ''),
-            '"}'
-          ) ORDER BY gm.joined_at DESC SEPARATOR '|'
-        ) AS recent_groups_json,
-        
-        -- Recent Payments (limited to 5)
-        GROUP_CONCAT(
-          DISTINCT CONCAT(
-            '{"id":', p.id,
-            ',"amount":', IFNULL(p.amount, 0),
-            ',"status":"', IFNULL(p.status, ''),
-            ',"group_name":"', REPLACE(g2.name, '"', '\\"'),
-            '","created_at":"', IFNULL(p.created_at, ''),
-            '"}'
-          ) ORDER BY p.created_at DESC SEPARATOR '|'
-        ) AS recent_payments_json,
-        
-        -- Recent Payouts (limited to 5)
-        GROUP_CONCAT(
-          DISTINCT CONCAT(
-            '{"id":', po.id,
-            ',"amount":', IFNULL(po.amount, 0),
-            ',"status":"', IFNULL(po.status, ''),
-            ',"group_name":"', REPLACE(g3.name, '"', '\\"'),
-            ',"scheduled_date":"', IFNULL(po.scheduled_date, ''),
-            '"}'
-          ) ORDER BY po.scheduled_date DESC SEPARATOR '|'
-        ) AS recent_payouts_json,
-        
-        -- Recent Notifications (limited to 5)
-        GROUP_CONCAT(
-          DISTINCT CONCAT(
-            '{"id":', n.id,
-            ',"type":"', IFNULL(n.type, ''),
-            ',"message":"', REPLACE(n.message, '"', '\\"'),
-            '","created_at":"', IFNULL(n.created_at, ''),
-            '","is_read":', IFNULL(n.is_read, 0),
-            '"}'
-          ) ORDER BY n.created_at DESC SEPARATOR '|'
-        ) AS recent_notifications_json
-        
-      FROM group_members gm
-      LEFT JOIN equb_groups g ON gm.group_id = g.id
-      LEFT JOIN payments p ON p.payer_id = gm.user_id
-      LEFT JOIN payouts po ON po.recipient_id = gm.user_id  
-      LEFT JOIN notifications n ON n.user_id = gm.user_id
-      LEFT JOIN equb_groups g2 ON g2.id = p.group_id
-      LEFT JOIN equb_groups g3 ON g3.id = po.group_id
-      WHERE gm.user_id = ?
-      GROUP BY gm.user_id
-    `, [userId]);
+    const [
+      stats,
+      [groupRows],
+      [upcomingPaymentRows],
+      [recentPaymentRows],
+      [payoutRows],
+      [notificationRows],
+      [trendRows],
+    ] = await Promise.all([
+      fetchUserStats(userId),
+      pool.query(
+        `SELECT
+           g.id, g.name, g.description, g.contribution_amount, g.frequency,
+           g.max_members, g.current_members, g.cycle_total_rounds, g.status,
+           g.start_date, g.end_date, g.is_public, g.created_by,
+           gm.role, gm.payout_order, gm.has_received_payout, gm.payout_date, gm.joined_at,
+           creator.full_name AS creator_name,
+           admin_user.full_name AS admin_name,
+           COALESCE(mc.member_count, 0) AS member_count,
+           latest_round.round_number AS current_round_number,
+           latest_round.due_date AS next_payment_date,
+           winner.full_name AS current_winner_name,
+           my_round_pay.status AS current_payment_status
+         FROM group_members gm
+         JOIN equb_groups g ON gm.group_id = g.id
+         JOIN users creator ON creator.id = g.created_by
+         LEFT JOIN (
+           SELECT group_id, COUNT(*) AS member_count
+           FROM group_members
+           GROUP BY group_id
+         ) mc ON mc.group_id = g.id
+         LEFT JOIN (
+           SELECT group_id, MIN(user_id) AS user_id
+           FROM group_members
+           WHERE role = 'admin'
+           GROUP BY group_id
+         ) admin_member ON admin_member.group_id = g.id
+         LEFT JOIN users admin_user ON admin_user.id = admin_member.user_id
+         LEFT JOIN (
+           SELECT r.id, r.group_id, r.round_number, r.due_date, r.winner_id
+           FROM equb_rounds r
+           JOIN (
+             SELECT group_id, MAX(round_number) AS max_round
+             FROM equb_rounds
+             WHERE status IN ('collecting', 'winner_selected')
+             GROUP BY group_id
+           ) max_r ON max_r.group_id = r.group_id AND max_r.max_round = r.round_number
+         ) latest_round ON latest_round.group_id = g.id
+         LEFT JOIN users winner ON winner.id = latest_round.winner_id
+         LEFT JOIN payments my_round_pay ON my_round_pay.group_id = g.id
+           AND my_round_pay.round_id = latest_round.id
+           AND my_round_pay.payer_id = gm.user_id
+         WHERE gm.user_id = ?
+         ORDER BY FIELD(g.status, 'active', 'open', 'completed', 'cancelled'), gm.joined_at DESC
+         LIMIT 6`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT
+           p.id, p.group_id, p.round_id, p.round_number, p.amount, p.status,
+           p.payment_method, p.due_date, p.created_at,
+           g.name AS group_name, g.frequency
+         FROM payments p
+         JOIN equb_groups g ON g.id = p.group_id
+         WHERE p.payer_id = ? AND p.status = 'pending'
+         ORDER BY COALESCE(p.due_date, DATE(p.created_at)) ASC, p.created_at ASC
+         LIMIT 6`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT
+           p.id, p.group_id, p.round_id, p.round_number, p.amount, p.status,
+           p.payment_method, p.transaction_ref, p.due_date, p.paid_at, p.created_at,
+           g.name AS group_name
+         FROM payments p
+         JOIN equb_groups g ON g.id = p.group_id
+         WHERE p.payer_id = ?
+         ORDER BY COALESCE(p.paid_at, p.created_at) DESC
+         LIMIT 8`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT
+           po.id, po.group_id, po.round_id, po.round_number, po.amount, po.status,
+           po.scheduled_date, po.paid_at, po.created_at,
+           g.name AS group_name
+         FROM payouts po
+         JOIN equb_groups g ON g.id = po.group_id
+         WHERE po.recipient_id = ?
+         ORDER BY COALESCE(po.paid_at, po.scheduled_date, po.created_at) DESC
+         LIMIT 6`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT
+           n.id, n.title, n.type, n.message, n.is_read,
+           n.related_group_id, n.related_payment_id, n.created_at,
+           g.name AS group_name
+         FROM notifications n
+         LEFT JOIN equb_groups g ON n.related_group_id = g.id
+         WHERE n.user_id = ?
+         ORDER BY n.created_at DESC
+         LIMIT 8`,
+        [userId]
+      ),
+      pool.query(
+        `SELECT
+           DATE_FORMAT(COALESCE(paid_at, created_at), '%Y-%m') AS month_key,
+           DATE_FORMAT(COALESCE(paid_at, created_at), '%b %Y') AS label,
+           SUM(amount) AS total_amount,
+           COUNT(*) AS payment_count
+         FROM payments
+         WHERE payer_id = ? AND status = 'completed'
+         GROUP BY month_key, label
+         ORDER BY month_key ASC
+         LIMIT 6`,
+        [userId]
+      ),
+    ]);
 
-    if (dashboardData.length === 0) {
-      return res.json({
-        success: true,
-        stats: {
-          groups: { total_groups: 0, active_groups: 0, groups_as_admin: 0 },
-          payments: { total_contributed: 0, pending_amount: 0, pending_payments: 0 },
-          payouts: { total_received: 0, upcoming_payout: 0, scheduled_payouts: 0 },
-          unread_notifications: 0
-        },
-        recent_groups: [],
-        recent_payments: [],
-        recent_payouts: [],
-        recent_notifications: []
-      });
-    }
-
-    const data = dashboardData[0];
     const queryTime = Date.now() - start;
 
-    // Parse JSON arrays from GROUP_CONCAT results
-    const parseJsonArray = (jsonString) => {
-      if (!jsonString || jsonString === null) return [];
-      try {
-        return jsonString.split('|').map(item => {
-          try {
-            return JSON.parse(item);
-          } catch {
-            return null;
-          }
-        }).filter(Boolean);
-      } catch {
-        return [];
-      }
-    };
+    res.set('X-Query-Time', `${queryTime}ms`);
+    res.set('X-Optimization', 'parallel-indexed-queries');
 
-    const response = {
+    res.json({
       success: true,
-      stats: {
-        groups: {
-          total_groups: data.total_groups || 0,
-          active_groups: data.active_groups || 0,
-          groups_as_admin: data.groups_as_admin || 0
-        },
-        payments: {
-          total_contributed: Number(data.total_contributed || 0),
-          pending_amount: Number(data.pending_amount || 0),
-          pending_payments: data.pending_payments || 0
-        },
-        payouts: {
-          total_received: Number(data.total_received || 0),
-          upcoming_payout: Number(data.upcoming_payout || 0),
-          scheduled_payouts: data.scheduled_payouts || 0
-        },
-        unread_notifications: data.unread_notifications || 0
-      },
-      recent_groups: parseJsonArray(data.recent_groups_json).slice(0, 5),
-      recent_payments: parseJsonArray(data.recent_payments_json).slice(0, 5),
-      recent_payouts: parseJsonArray(data.recent_payouts_json).slice(0, 5),
-      recent_notifications: parseJsonArray(data.recent_notifications_json).slice(0, 5),
+      stats,
+      recent_groups: groupRows.map(normalizeDashboardGroup),
+      upcoming_payments: upcomingPaymentRows,
+      recent_payments: recentPaymentRows,
+      recent_payouts: payoutRows,
+      recent_notifications: notificationRows,
+      contribution_trend: trendRows.map((row) => ({
+        month: row.month_key,
+        label: row.label,
+        amount: Number(row.total_amount || 0),
+        count: Number(row.payment_count || 0),
+      })),
       performance: {
         query_time: `${queryTime}ms`,
-        optimization: 'single_query_consolidated'
-      }
-    };
-
-    // Add performance header
-    res.set('X-Query-Time', `${queryTime}ms`);
-    res.set('X-Optimization', 'consolidated-single-query');
-    
-    res.json(response);
-
+        optimization: 'parallel_indexed_queries',
+      },
+    });
   } catch (err) {
-    console.error('Dashboard optimized endpoint error:', err);
+    console.error('Dashboard combined endpoint error:', err);
     next(err);
   }
 });
 
-// GET /api/dashboard/stats-optimized - Optimized version of original stats endpoint
+// GET /api/dashboard-optimized/stats-optimized - Accurate parallel stats endpoint
 router.get('/stats-optimized', authenticate, async (req, res, next) => {
   try {
-    const userId = req.user.id;
     const start = Date.now();
-
-    // Single query for all stats - replaces 4 separate queries
-    const [stats] = await pool.query(`
-      SELECT 
-        COUNT(DISTINCT g.id) AS total_groups,
-        SUM(CASE WHEN g.status = 'active' THEN 1 ELSE 0 END) AS active_groups,
-        SUM(CASE WHEN gm.role = 'admin' THEN 1 ELSE 0 END) AS groups_as_admin,
-        SUM(CASE WHEN p.status = 'completed' THEN p.amount ELSE 0 END) AS total_contributed,
-        SUM(CASE WHEN p.status = 'pending' THEN p.amount ELSE 0 END) AS pending_amount,
-        COUNT(CASE WHEN p.status = 'pending' THEN 1 END) AS pending_payments,
-        SUM(CASE WHEN po.status = 'paid' THEN po.amount ELSE 0 END) AS total_received,
-        SUM(CASE WHEN po.status = 'scheduled' THEN po.amount ELSE 0 END) AS upcoming_payout,
-        COUNT(CASE WHEN po.status = 'scheduled' THEN 1 END) AS scheduled_payouts,
-        COUNT(CASE WHEN n.is_read = 0 THEN 1 END) AS unread_notifications
-      FROM group_members gm
-      LEFT JOIN equb_groups g ON gm.group_id = g.id
-      LEFT JOIN payments p ON p.payer_id = gm.user_id
-      LEFT JOIN payouts po ON po.recipient_id = gm.user_id
-      LEFT JOIN notifications n ON n.user_id = gm.user_id
-      WHERE gm.user_id = ?
-    `, [userId]);
-
+    const stats = await fetchUserStats(req.user.id);
     const queryTime = Date.now() - start;
-    
+
     res.set('X-Query-Time', `${queryTime}ms`);
-    res.set('X-Optimization', 'consolidated-stats-query');
-    
+    res.set('X-Optimization', 'parallel-stats-queries');
+
     res.json({
       success: true,
-      stats: {
-        groups: {
-          total_groups: stats[0]?.total_groups || 0,
-          active_groups: stats[0]?.active_groups || 0,
-          groups_as_admin: stats[0]?.groups_as_admin || 0
-        },
-        payments: {
-          total_contributed: Number(stats[0]?.total_contributed || 0),
-          pending_amount: Number(stats[0]?.pending_amount || 0),
-          pending_payments: stats[0]?.pending_payments || 0
-        },
-        payouts: {
-          total_received: Number(stats[0]?.total_received || 0),
-          upcoming_payout: Number(stats[0]?.upcoming_payout || 0),
-          scheduled_payouts: stats[0]?.scheduled_payouts || 0
-        },
-        unread_notifications: stats[0]?.unread_notifications || 0
-      },
+      stats,
       performance: {
         query_time: `${queryTime}ms`,
-        optimization: 'consolidated-stats-query'
-      }
+        optimization: 'parallel_stats_queries',
+      },
     });
-
   } catch (err) {
     next(err);
   }

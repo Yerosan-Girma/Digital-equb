@@ -3,9 +3,12 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../providers/AuthProvider';
 
 const AdminRouteProtection = ({ children }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, refreshing } = useAuth();
 
-  if (loading) {
+  // Wait for initial load AND any background refresh before making access decision.
+  // This prevents redirecting to /login when the stored user is stale (missing isAdmin)
+  // but a background /api/auth/me refresh is still in-flight with the correct roles.
+  if (loading || refreshing) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">

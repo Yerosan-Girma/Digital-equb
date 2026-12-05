@@ -5,24 +5,66 @@ const { body, validationResult } = require('express-validator');
 const { pool } = require('../config/db');
 const { authenticate } = require('../middleware/auth');
 
+const MAX_AVATAR_DATA_URL_LENGTH = 26000;
+
+function normalizeAvatarValue(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+  if (trimmed.includes('googleusercontent.com') && /=s\d+(-c)?/i.test(trimmed)) {
+    return trimmed.replace(/=s\d+(-c)?/i, '=s96-c');
+  }
+  return trimmed;
+}
+
+function isValidAvatarInput(value) {
+  if (value === null || value === '') return true;
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('data:image/')) {
+    return (
+      /^data:image\/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/.test(trimmed) &&
+      trimmed.length <= MAX_AVATAR_DATA_URL_LENGTH
+    );
+  }
+  try {
+    const u = new URL(trimmed);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && trimmed.length <= 500;
+  } catch {
+    return false;
+  }
+}
+
 // GET /api/users/profile
 router.get('/profile', authenticate, async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.avatar_url, u.bio, u.created_at,
-        u.auth_provider, u.email_verified,
-        u.notify_payment_reminders, u.notify_winner_announcements, u.notify_new_member_alerts, u.notify_email_updates,
-        (SELECT COUNT(*) FROM group_members gm WHERE gm.user_id = u.id) AS groups_count,
-        (SELECT COUNT(*) FROM payments p WHERE p.payer_id = u.id AND p.status = 'completed') AS completed_payments
-       FROM users u WHERE u.id = ? AND u.is_active = 1`,
-      [req.user.id]
-    );
+    const [[userRows], [groupCountRows], [paymentCountRows]] = await Promise.all([
+      pool.query(
+        `SELECT u.id, u.full_name, u.email, u.phone, u.avatar_url, u.bio, u.created_at,
+          u.auth_provider, u.email_verified,
+          u.notify_payment_reminders, u.notify_winner_announcements, u.notify_new_member_alerts, u.notify_email_updates
+         FROM users u WHERE u.id = ? AND u.is_active = 1`,
+        [req.user.id]
+      ),
+      pool.query('SELECT COUNT(*) AS groups_count FROM group_members WHERE user_id = ?', [req.user.id]),
+      pool.query("SELECT COUNT(*) AS completed_payments FROM payments WHERE payer_id = ? AND status = 'completed'", [
+        req.user.id,
+      ]),
+    ]);
 
-    if (rows.length === 0) {
+    if (userRows.length === 0) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    res.json({ success: true, user: rows[0] });
+    const user = {
+      ...userRows[0],
+      avatar_url: normalizeAvatarValue(userRows[0].avatar_url),
+      groups_count: Number(groupCountRows[0]?.groups_count || 0),
+      completed_payments: Number(paymentCountRows[0]?.completed_payments || 0),
+    };
+
+    res.json({ success: true, user });
   } catch (err) {
     next(err);
   }
@@ -37,7 +79,14 @@ router.put(
     body('email').optional().isEmail().normalizeEmail().withMessage('Email must be valid'),
     body('phone').optional().trim(),
     body('bio').optional().trim(),
-    body('avatar_url').optional().trim().isURL().withMessage('Avatar URL must be a valid URL'),
+    body('avatar_url')
+      .optional({ nullable: true })
+      .custom((val) => {
+        if (!isValidAvatarInput(val)) {
+          throw new Error('Avatar must be a valid HTTP(S) URL or resized WebP/JPEG image under 18 KB');
+        }
+        return true;
+      }),
   ],
   async (req, res, next) => {
     const errors = validationResult(req);
@@ -52,7 +101,7 @@ router.put(
     if (email !== undefined) updates.email = email;
     if (phone !== undefined) updates.phone = phone;
     if (bio !== undefined) updates.bio = bio;
-    if (avatar_url !== undefined) updates.avatar_url = avatar_url;
+    if (avatar_url !== undefined) updates.avatar_url = normalizeAvatarValue(avatar_url);
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ success: false, message: 'No fields to update' });
@@ -82,7 +131,12 @@ router.put(
         [req.user.id]
       );
 
-      res.json({ success: true, message: 'Profile updated successfully', user: rows[0] });
+      const updatedUser = {
+        ...rows[0],
+        avatar_url: normalizeAvatarValue(rows[0].avatar_url),
+      };
+
+      res.json({ success: true, message: 'Profile updated successfully', user: updatedUser });
     } catch (err) {
       next(err);
     }

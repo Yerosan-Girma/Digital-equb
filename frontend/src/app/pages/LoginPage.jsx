@@ -1,184 +1,256 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Eye, EyeOff, AlertCircle, Lock, Mail } from "lucide-react";
+import { GoogleLogin } from "@react-oauth/google";
+import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../components/ui/card";
-import { Separator } from "../components/ui/separator";
+import { BrandMark } from "../components/BrandMark";
+import { LanguageSwitcher } from "../components/LanguageSwitcher";
+import { GoogleOAuthWrapper } from "../components/GoogleOAuthWrapper";
 import { useAuth } from "../providers/AuthProvider";
-
-// Import GoogleLogin directly to avoid multiple initialization issues
-import { GoogleLogin } from "@react-oauth/google";
+import { useI18n } from "../providers/I18nProvider";
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
 
-export function LoginPage() {
+function LoginContent() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, loginWithGoogle, isAuthenticated } = useAuth();
+  const { login, loginWithGoogle, isAuthenticated, user } = useAuth();
+  const { t } = useI18n();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [googleScriptLoaded, setGoogleScriptLoaded] = useState(Boolean(GOOGLE_CLIENT_ID));
+  const [errorMessage, setErrorMessage] = useState("");
   const [googleError, setGoogleError] = useState(false);
+  const googleContainerRef = useRef(null);
+  const [googleBtnWidth, setGoogleBtnWidth] = useState(320);
+
+  useEffect(() => {
+    function updateWidth() {
+      if (googleContainerRef.current) {
+        const w = Math.floor(googleContainerRef.current.clientWidth);
+        if (w > 0) {
+          setGoogleBtnWidth(Math.min(360, Math.max(240, w)));
+        }
+      }
+    }
+    updateWidth();
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, []);
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={user?.isAdmin ? "/admin" : "/dashboard"} replace />;
   }
 
   async function handleLogin(event) {
-    if (event) event.preventDefault();
-    await performLogin(email, password);
-  }
-
-  async function handleGoogleSuccess(response) {
-    try {
-      if (!response?.credential) {
-        throw new Error("No Google credential returned");
-      }
-
-      await loginWithGoogle(response.credential);
-      navigate(location.state?.from || "/dashboard");
-    } catch (error) {
-      setGoogleError(true);
-      window.alert(error.message || "Google login failed. Please try email/password login.");
-    }
-  }
-
-  function handleGoogleError() {
-    setGoogleError(true);
-    setGoogleScriptLoaded(false);
-    window.alert("Google login unavailable. Please check your internet connection or use email/password login.");
-  }
-
-  async function performLogin(loginEmail, loginPassword) {
+    event.preventDefault();
+    setErrorMessage("");
     setSubmitting(true);
     try {
-      await login(loginEmail, loginPassword);
-      navigate(location.state?.from || "/dashboard");
+      const payload = await login(email.trim(), password);
+      toast.success("Signed in successfully");
+      const target = payload?.user?.isAdmin ? "/admin" : location.state?.from || "/dashboard";
+      navigate(target, { replace: true });
     } catch (error) {
-      window.alert(error.message);
+      const msg = error.message || "Unable to sign in. Check your email and password.";
+      setErrorMessage(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   }
 
+  async function handleGoogleSuccess(response) {
+    setErrorMessage("");
+    try {
+      if (!response?.credential) {
+        throw new Error("No Google credential returned");
+      }
+      const payload = await loginWithGoogle(response.credential);
+      toast.success("Signed in with Google");
+      const target = payload?.user?.isAdmin ? "/admin" : location.state?.from || "/dashboard";
+      navigate(target, { replace: true });
+    } catch (error) {
+      setGoogleError(true);
+      const msg = error.message || "Google sign-in failed. Try email and password instead.";
+      setErrorMessage(msg);
+      toast.error(msg);
+    }
+  }
+
+  function handleGoogleError() {
+    setGoogleError(true);
+    setErrorMessage("Google sign-in is unavailable right now. Please sign in with email and password.");
+  }
+
   return (
-    <div className="min-h-screen bg-[#0F172A] flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-80 h-80 bg-blue-600 rounded-full blur-[120px] opacity-20"></div>
-      <div className="absolute bottom-[-10%] right-[-10%] w-80 h-80 bg-indigo-600 rounded-full blur-[120px] opacity-20"></div>
-      
-      <Card className="w-full max-w-md shadow-2xl bg-white/5 backdrop-blur-xl border-white/10 text-white">
-        <CardHeader className="space-y-1 pb-6">
-          <Link to="/" className="flex justify-center mb-6 transition-transform hover:scale-110">
-            <div className="w-16 h-16 bg-gradient-to-tr from-blue-700 to-indigo-600 rounded-2xl flex items-center justify-center shadow-2xl ring-4 ring-blue-500/20">
-              <span className="text-white font-bold text-3xl">E</span>
-            </div>
+    <main className="min-h-screen bg-white lg:grid lg:grid-cols-12">
+      <div className="hidden lg:block lg:col-span-5 relative bg-[#0F172A] overflow-hidden">
+        <img
+          src="/images/equb-auth.jpg"
+          alt="Ethiopian community Equb coordinators verifying mobile payments and savings ledger"
+          width={780}
+          height={1040}
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 w-full h-full object-cover object-top opacity-85"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/50 to-[#0F172A]/20" />
+        <div className="relative z-10 h-full flex flex-col justify-between p-10 text-white">
+          <Link to="/" className="inline-flex items-center gap-2.5 w-fit">
+            <BrandMark className="w-9 h-9" inverted />
+            <span className="text-lg font-semibold tracking-tight">{t("common.brand")}</span>
           </Link>
-          <CardTitle className="text-3xl font-bold text-center bg-clip-text text-transparent bg-gradient-to-b from-white to-gray-400">
-            Welcome Back
-          </CardTitle>
-          <CardDescription className="text-center text-gray-400 text-lg">
-            Sign in to your Digital Equb account
-          </CardDescription>
-        </CardHeader>
-        
-        <CardContent className="space-y-6">
-          {/* Social Logins */}
-          <div className="flex justify-center">
-            {googleScriptLoaded && !googleError ? (
-              <GoogleLogin
-                key="google-login-button"
-                onSuccess={handleGoogleSuccess}
-                onError={handleGoogleError}
-                theme="filled_blue"
-                shape="pill"
-                size="large"
-                text="continue_with"
-                width="360"
-              />
-            ) : (
-              <div className="w-full max-w-[360px] text-center">
-                <p className="text-gray-400 text-sm mb-2">Google login unavailable</p>
-                <p className="text-gray-500 text-xs">Please use email/password login below</p>
+          <div className="max-w-sm space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-400">
+              {t("auth.loginPanelEyebrow")}
+            </p>
+            <p className="text-lg font-medium text-white leading-snug">{t("auth.loginPanelText")}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="lg:col-span-7 flex flex-col justify-center py-8 sm:py-10 px-4 sm:px-8">
+        <div className="w-full max-w-md mx-auto">
+          <div className="flex items-center justify-between gap-3 mb-7">
+            <Link to="/" className="inline-flex items-center gap-2.5 text-slate-900 lg:invisible">
+              <BrandMark className="w-9 h-9" />
+              <span className="text-lg font-semibold tracking-tight">{t("common.brand")}</span>
+            </Link>
+            <LanguageSwitcher />
+          </div>
+
+          <div className="mb-7">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              {t("auth.signInTitle")}
+            </h1>
+            <p className="text-sm text-slate-600 mt-1.5">{t("auth.signInSubtitle")}</p>
+          </div>
+
+          {errorMessage && (
+            <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-sm text-red-700">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {GOOGLE_CLIENT_ID && !googleError && (
+            <>
+              <div ref={googleContainerRef} className="w-full flex justify-center overflow-hidden">
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={handleGoogleError}
+                  theme="outline"
+                  shape="rectangular"
+                  size="large"
+                  text="continue_with"
+                  locale="en"
+                  width={String(googleBtnWidth)}
+                />
               </div>
-            )}
-          </div>
 
-
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <Separator className="w-full bg-white/10" />
-            </div>
-            <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-[#1a2035] px-2 text-gray-400 font-semibold tracking-wider">
-                Or continue with
-              </span>
-            </div>
-          </div>
+              <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-slate-200" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-white px-3 text-slate-600 font-medium tracking-wider">
+                    {t("auth.orContinueWith")}
+                  </span>
+                </div>
+              </div>
+            </>
+          )}
 
           <form onSubmit={handleLogin} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-gray-300 ml-1">Email Address</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor="email" className="text-sm font-medium text-slate-700">
+                {t("auth.emailLabel")}
+              </Label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
-                id="email"
-                type="email"
-                placeholder="Enter your email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                className="bg-white/5 border-white/10 focus:ring-blue-500 text-white h-11"
-              />
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="h-11 pl-10 bg-white border-slate-200 text-slate-900"
+                />
+              </div>
             </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between ml-1">
-                <Label htmlFor="password" text-gray-300>Password</Label>
-                <Link to="/forgot-password" size="sm" className="text-sm text-blue-400 hover:text-blue-300">
-                  Forgot password?
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="password" className="text-sm font-medium text-slate-700">
+                  {t("auth.passwordLabel")}
+                </Label>
+                <Link to="/forgot-password" className="text-xs font-medium text-[#1E3A8A] hover:underline">
+                  {t("auth.forgotPassword")}
                 </Link>
               </div>
-              <Input
-                id="password"
-                type="password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                className="bg-white/5 border-white/10 focus:ring-blue-500 text-white h-11"
-              />
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder={t("auth.passwordPlaceholder")}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="h-11 pl-10 pr-10 bg-white border-slate-200 text-slate-900"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700 p-1"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
-            
-            <Button 
-              type="submit" 
-              className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-white font-semibold transition-all shadow-lg shadow-blue-900/20 mt-2" 
+
+            <Button
+              type="submit"
               disabled={submitting}
+              className="w-full h-11 bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white font-semibold mt-2"
             >
-              {submitting ? (
-                <span className="flex items-center gap-2">
-                  <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                  </svg>
-                  Signing In...
-                </span>
-              ) : "Sign In"}
+              {submitting ? t("auth.signingIn") : t("auth.signInBtn")}
             </Button>
           </form>
-        </CardContent>
-        
-        <CardFooter className="flex flex-col pb-8 pt-0">
-          <p className="text-sm text-center text-gray-400">
-            Don&apos;t have an account?{" "}
-            <Link to="/signup" className="text-blue-400 hover:text-blue-300 font-semibold transition-colors">
-              Create an account
+
+          <p className="mt-6 text-center text-sm text-slate-600">
+            {t("auth.newToEqub")}{" "}
+            <Link to="/signup" className="font-semibold text-[#1E3A8A] hover:underline">
+              {t("auth.createAnAccount")}
             </Link>
           </p>
-        </CardFooter>
-      </Card>
-    </div>
+
+          <p className="mt-6 text-center text-xs text-slate-600">
+            {t("auth.securityNote")} &middot;{" "}
+            <Link to="/security" className="hover:text-slate-900 underline">
+              {t("auth.securityDetails")}
+            </Link>
+          </p>
+        </div>
+      </div>
+    </main>
   );
 }
 
-
+export function LoginPage() {
+  return (
+    <GoogleOAuthWrapper>
+      <LoginContent />
+    </GoogleOAuthWrapper>
+  );
+}

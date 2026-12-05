@@ -41,6 +41,20 @@ router.get('/', authenticate, async (req, res, next) => {
   }
 });
 
+// PUT /api/notifications/read-all - mark all notifications as read
+router.put('/read-all', authenticate, async (req, res, next) => {
+  try {
+    await pool.query(
+      'UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0',
+      [req.user.id]
+    );
+
+    res.json({ success: true, message: 'All notifications marked as read' });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // PUT /api/notifications/:id/read - mark a notification as read
 router.put('/:id/read', authenticate, async (req, res, next) => {
   try {
@@ -54,20 +68,6 @@ router.put('/:id/read', authenticate, async (req, res, next) => {
     }
 
     res.json({ success: true, message: 'Notification marked as read' });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// PUT /api/notifications/read-all - mark all notifications as read
-router.put('/read-all', authenticate, async (req, res, next) => {
-  try {
-    await pool.query(
-      'UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0',
-      [req.user.id]
-    );
-
-    res.json({ success: true, message: 'All notifications marked as read' });
   } catch (err) {
     next(err);
   }

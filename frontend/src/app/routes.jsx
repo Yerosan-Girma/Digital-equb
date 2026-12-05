@@ -1,24 +1,66 @@
-import { createBrowserRouter, Outlet } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { createBrowserRouter } from "react-router-dom";
 import { RootLayout } from "./layouts/RootLayout";
-import { DashboardLayout } from "./layouts/DashboardLayout";
-import AdminRouteProtection from "./components/AdminRouteProtection";
-import UserRouteProtection from "./components/UserRouteProtection";
 import { HomePage } from "./pages/HomePage";
-import { LoginPage } from "./pages/LoginPage";
-import { SignupPage } from "./pages/SignupPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { BrowseGroupsPage } from "./pages/BrowseGroupsPage";
-import { GroupDetailPage } from "./pages/GroupDetailPage";
-import { PaymentsPage } from "./pages/PaymentsPage";
-import { ProfilePage } from "./pages/ProfilePage";
-import AdminDashboardPage from "./pages/AdminDashboardPage";
-import { NotFoundPage } from "./pages/NotFoundPage";
-import { AboutPage } from "./pages/AboutPage";
-import { PricingPage } from "./pages/PricingPage";
-import { ContactPage } from "./pages/ContactPage";
-import { HowItWorksPage } from "./pages/HowItWorksPage";
-import { FeaturesPage } from "./pages/FeaturesPage";
-import { SupportPage } from "./pages/SupportPage";
+
+const DashboardLayout = lazy(() =>
+  import("./layouts/DashboardLayout").then((m) => ({ default: m.DashboardLayout }))
+);
+const AdminRouteProtection = lazy(() => import("./components/AdminRouteProtection"));
+const UserRouteProtection = lazy(() => import("./components/UserRouteProtection"));
+
+const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const SignupPage = lazy(() => import("./pages/SignupPage").then((m) => ({ default: m.SignupPage })));
+const ForgotPasswordPage = lazy(() =>
+  import("./pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const DashboardPage = lazy(() =>
+  import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage }))
+);
+const BrowseGroupsPage = lazy(() =>
+  import("./pages/BrowseGroupsPage").then((m) => ({ default: m.BrowseGroupsPage }))
+);
+const GroupDetailPage = lazy(() =>
+  import("./pages/GroupDetailPage").then((m) => ({ default: m.GroupDetailPage }))
+);
+const PaymentsPage = lazy(() =>
+  import("./pages/PaymentsPage").then((m) => ({ default: m.PaymentsPage }))
+);
+const ProfilePage = lazy(() =>
+  import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+);
+const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage"));
+const NotFoundPage = lazy(() =>
+  import("./pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage }))
+);
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
+const PricingPage = lazy(() =>
+  import("./pages/PricingPage").then((m) => ({ default: m.PricingPage }))
+);
+const ContactPage = lazy(() =>
+  import("./pages/ContactPage").then((m) => ({ default: m.ContactPage }))
+);
+const HowItWorksPage = lazy(() =>
+  import("./pages/HowItWorksPage").then((m) => ({ default: m.HowItWorksPage }))
+);
+const FeaturesPage = lazy(() =>
+  import("./pages/FeaturesPage").then((m) => ({ default: m.FeaturesPage }))
+);
+const SupportPage = lazy(() =>
+  import("./pages/SupportPage").then((m) => ({ default: m.SupportPage }))
+);
+const LegalPage = lazy(() => import("./pages/LegalPage").then((m) => ({ default: m.LegalPage })));
+
+function PageLoadingFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center">
+      <div className="flex flex-col items-center gap-3 text-slate-600">
+        <div className="animate-spin rounded-full h-7 w-7 border-2 border-slate-200 border-t-[#1E3A8A]" />
+        <span className="text-xs font-medium">Loading...</span>
+      </div>
+    </div>
+  );
+}
 
 export const router = createBrowserRouter([
   {
@@ -26,41 +68,57 @@ export const router = createBrowserRouter([
     Component: RootLayout,
     children: [
       { index: true, element: <HomePage /> },
-      { path: "login", element: <LoginPage /> },
-      { path: "signup", element: <SignupPage /> },
-      { path: "about", element: <AboutPage /> },
-      { path: "how-it-works", element: <HowItWorksPage /> },
-      { path: "pricing", element: <PricingPage /> },
-      { path: "contact", element: <ContactPage /> },
-      { path: "features", element: <FeaturesPage /> },
-      { path: "support", element: <SupportPage /> }
-    ]
+      { path: "login", element: <Suspense fallback={<PageLoadingFallback />}><LoginPage /></Suspense> },
+      { path: "signup", element: <Suspense fallback={<PageLoadingFallback />}><SignupPage /></Suspense> },
+      { path: "forgot-password", element: <Suspense fallback={<PageLoadingFallback />}><ForgotPasswordPage /></Suspense> },
+      { path: "about", element: <Suspense fallback={<PageLoadingFallback />}><AboutPage /></Suspense> },
+      { path: "how-it-works", element: <Suspense fallback={<PageLoadingFallback />}><HowItWorksPage /></Suspense> },
+      { path: "pricing", element: <Suspense fallback={<PageLoadingFallback />}><PricingPage /></Suspense> },
+      { path: "contact", element: <Suspense fallback={<PageLoadingFallback />}><ContactPage /></Suspense> },
+      { path: "features", element: <Suspense fallback={<PageLoadingFallback />}><FeaturesPage /></Suspense> },
+      { path: "support", element: <Suspense fallback={<PageLoadingFallback />}><SupportPage /></Suspense> },
+      { path: "privacy", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage topic="privacy" /></Suspense> },
+      { path: "terms", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage topic="terms" /></Suspense> },
+      { path: "security", element: <Suspense fallback={<PageLoadingFallback />}><LegalPage topic="security" /></Suspense> },
+    ],
   },
   {
     path: "/dashboard",
-    element: <UserRouteProtection />,
+    element: (
+      <Suspense fallback={<PageLoadingFallback />}>
+        <UserRouteProtection />
+      </Suspense>
+    ),
     children: [
       {
-        element: <DashboardLayout />,
+        element: (
+          <Suspense fallback={<PageLoadingFallback />}>
+            <DashboardLayout />
+          </Suspense>
+        ),
         children: [
-          { index: true, element: <DashboardPage /> },
-          { path: "groups", element: <BrowseGroupsPage /> },
-          { path: "groups/:groupId", element: <GroupDetailPage /> },
-          { path: "payments", element: <PaymentsPage /> },
-          { path: "profile", element: <ProfilePage /> }
-        ]
-      }
-    ]
+          { index: true, element: <Suspense fallback={<PageLoadingFallback />}><DashboardPage /></Suspense> },
+          { path: "groups", element: <Suspense fallback={<PageLoadingFallback />}><BrowseGroupsPage /></Suspense> },
+          { path: "groups/:groupId", element: <Suspense fallback={<PageLoadingFallback />}><GroupDetailPage /></Suspense> },
+          { path: "payments", element: <Suspense fallback={<PageLoadingFallback />}><PaymentsPage /></Suspense> },
+          { path: "profile", element: <Suspense fallback={<PageLoadingFallback />}><ProfilePage /></Suspense> },
+        ],
+      },
+    ],
   },
   {
     path: "/admin",
-    element: <AdminRouteProtection />,
+    element: (
+      <Suspense fallback={<PageLoadingFallback />}>
+        <AdminRouteProtection />
+      </Suspense>
+    ),
     children: [
-      { index: true, element: <AdminDashboardPage /> }
-    ]
+      { index: true, element: <Suspense fallback={<PageLoadingFallback />}><AdminDashboardPage /></Suspense> },
+    ],
   },
   {
     path: "*",
-    element: <NotFoundPage />
-  }
+    element: <Suspense fallback={<PageLoadingFallback />}><NotFoundPage /></Suspense>,
+  },
 ]);

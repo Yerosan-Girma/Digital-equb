@@ -5,6 +5,7 @@ const { pool } = require('../config/db');
 const { authenticate } = require('../middleware/auth');
 const {
   createNotification,
+  createNotificationsForUsers,
   deriveDisplayStatus,
   ensureCycleTotalRounds,
   ensureCurrentRound,
@@ -108,15 +109,14 @@ async function fetchGroupDetails(groupId, userId) {
   }
 
   const group = normalizeGroup(groups[0]);
-  const members = await getGroupMembers(pool, groupId);
-  let currentRound = null;
 
+  // Resolve current round first (sequential — later queries depend on it)
+  let currentRound = null;
   if (group.status === 'active') {
     currentRound = await ensureCurrentRound(pool, groupId);
   } else if (group.current_round_id) {
     currentRound = await getCurrentRound(pool, groupId);
   } else {
-    // Open group: find the round even if current_round_id isn't set in the main query
     currentRound = await getCurrentRound(pool, groupId);
   }
 
@@ -130,24 +130,59 @@ async function fetchGroupDetails(groupId, userId) {
     group.progress_percentage = group.total_rounds > 0
       ? Math.min(100, Math.round((currentRound.round_number / group.total_rounds) * 100))
       : 0;
+  }
 
+  // Run independent queries in parallel
+  const parallelQueries = [
+    getGroupMembers(pool, groupId),
+    pool.query(
+      `SELECT p.*, u.full_name AS recipient_name
+       FROM payouts p
+       JOIN users u ON u.id = p.recipient_id
+       WHERE p.group_id = ?
+       ORDER BY p.round_number ASC`,
+      [groupId]
+    ),
+    pool.query(
+      `SELECT
+          (SELECT COUNT(*) FROM payments WHERE group_id = ? AND status = 'completed') AS completed_payments,
+          (SELECT COUNT(*) FROM payments WHERE group_id = ? AND status = 'pending') AS pending_payments,
+          (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE group_id = ? AND status = 'completed') AS total_collected,
+          (SELECT COALESCE(SUM(amount), 0) FROM payouts WHERE group_id = ? AND status = 'paid') AS total_paid_out`,
+      [groupId, groupId, groupId, groupId]
+    ),
+    currentRound
+      ? pool.query(
+          `SELECT p.id, p.payer_id, p.status, p.amount, p.due_date, p.paid_at
+           FROM payments p
+           WHERE p.group_id = ? AND p.round_id = ?`,
+          [groupId, currentRound.id]
+        )
+      : Promise.resolve([[]])
+  ];
+
+  const [members, [payoutRows], [reportResult], [initialPaymentRows]] = await Promise.all(parallelQueries);
+
+  let paymentRows = initialPaymentRows || [];
+  // Only backfill missing payment rows if a member is actually missing one for the current round
+  if (currentRound && paymentRows.length < members.length) {
     await ensureRoundPaymentsForMembers(pool, group, {
       roundId: currentRound.id,
       roundNumber: currentRound.round_number,
       dueDate: currentRound.due_date,
     });
-  }
-
-  let payments = [];
-  if (currentRound) {
-    const [paymentRows] = await pool.query(
+    const [refetched] = await pool.query(
       `SELECT p.id, p.payer_id, p.status, p.amount, p.due_date, p.paid_at
        FROM payments p
        WHERE p.group_id = ? AND p.round_id = ?`,
       [groupId, currentRound.id]
     );
-    payments = paymentRows;
+    paymentRows = refetched || [];
   }
+
+  const payments = paymentRows;
+  const payouts = payoutRows || [];
+  const reportRows = reportResult || [];
 
   const memberPayments = new Map(payments.map((payment) => [String(payment.payer_id), payment]));
   const hydratedMembers = members.map((member) => ({
@@ -157,31 +192,12 @@ async function fetchGroupDetails(groupId, userId) {
     current_payment_status: memberPayments.get(String(member.user_id))?.status || null,
   }));
 
-  const [payouts] = await pool.query(
-    `SELECT p.*, u.full_name AS recipient_name
-     FROM payouts p
-     JOIN users u ON u.id = p.recipient_id
-     WHERE p.group_id = ?
-     ORDER BY p.round_number ASC`,
-    [groupId]
-  );
-
-  const [reportRows] = await pool.query(
-    `SELECT
-        (SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = ?) AS member_count,
-        (SELECT COUNT(*) FROM payments pay WHERE pay.group_id = ? AND pay.status = 'completed') AS completed_payments,
-        (SELECT COUNT(*) FROM payments pay WHERE pay.group_id = ? AND pay.status = 'pending') AS pending_payments,
-        (SELECT COALESCE(SUM(pay.amount), 0) FROM payments pay WHERE pay.group_id = ? AND pay.status = 'completed') AS total_collected,
-        (SELECT COALESCE(SUM(p.amount), 0) FROM payouts p WHERE p.group_id = ? AND p.status = 'paid') AS total_paid_out`,
-    [groupId, groupId, groupId, groupId, groupId]
-  );
-
   return {
     group,
     current_round: currentRound,
     members: hydratedMembers,
     payouts,
-    report: reportRows[0],
+    report: reportRows[0] || { completed_payments: 0, pending_payments: 0, total_collected: 0, total_paid_out: 0 },
   };
 }
 
@@ -191,9 +207,14 @@ router.get('/', authenticate, async (req, res, next) => {
     const { status, frequency, search, page = 1, limit = 20 } = req.query;
     const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
 
+    // OPTIMIZATION: Explicit column list instead of g.* to avoid fetching
+    // large or unused columns (e.g. internal fields) across potentially many rows.
     let query = `
       SELECT
-        g.*,
+        g.id, g.name, g.description, g.contribution_amount, g.frequency,
+        g.max_members, g.current_members, g.cycle_total_rounds, g.status,
+        g.start_date, g.end_date, g.is_public, g.winner_selection_mode,
+        g.auto_select_winner, g.created_by, g.created_at, g.updated_at,
         creator.full_name AS creator_name,
         admin_user.full_name AS admin_name,
         (SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = g.id) AS member_count,
@@ -201,7 +222,6 @@ router.get('/', authenticate, async (req, res, next) => {
         latest_round.due_date AS next_payment_date,
         latest_round.id AS current_round_id,
         winner.full_name AS current_winner_name,
-        g.is_public,
         my_member.user_id IS NOT NULL AS is_member,
         my_member.role = 'admin' AS is_admin
       FROM equb_groups g
@@ -245,21 +265,22 @@ router.get('/', authenticate, async (req, res, next) => {
 
     query += ' ORDER BY g.created_at DESC LIMIT ' + parseInt(limit, 10) + ' OFFSET ' + offset;
 
-    const [rows] = await pool.query(query, params);
-
-    const [countResult] = await pool.query(
-      `SELECT COUNT(*) AS total
-       FROM equb_groups g
-       WHERE 1 = 1
-         ${status ? ' AND g.status = ?' : ''}
-         ${frequency ? ' AND g.frequency = ?' : ''}
-         ${search ? ' AND (g.name LIKE ? OR g.description LIKE ?)' : ''}`,
-      [
-        ...(status ? [status] : []),
-        ...(frequency ? [frequency] : []),
-        ...(search ? [`%${search}%`, `%${search}%`] : []),
-      ]
-    );
+    const [[rows], [countResult]] = await Promise.all([
+      pool.query(query, params),
+      pool.query(
+        `SELECT COUNT(*) AS total
+         FROM equb_groups g
+         WHERE 1 = 1
+           ${status ? ' AND g.status = ?' : ''}
+           ${frequency ? ' AND g.frequency = ?' : ''}
+           ${search ? ' AND (g.name LIKE ? OR g.description LIKE ?)' : ''}`,
+        [
+          ...(status ? [status] : []),
+          ...(frequency ? [frequency] : []),
+          ...(search ? [`%${search}%`, `%${search}%`] : []),
+        ]
+      ),
+    ]);
 
     res.json({
       success: true,
@@ -281,7 +302,10 @@ router.get('/my', authenticate, async (req, res, next) => {
   try {
     const [rows] = await pool.query(
       `SELECT
-        g.*,
+        g.id, g.name, g.description, g.contribution_amount, g.frequency,
+        g.max_members, g.current_members, g.cycle_total_rounds, g.status,
+        g.start_date, g.end_date, g.is_public, g.winner_selection_mode,
+        g.auto_select_winner, g.created_by, g.created_at, g.updated_at,
         gm.role,
         gm.payout_order,
         gm.has_received_payout,
@@ -542,8 +566,8 @@ router.post('/:id/join', authenticate, async (req, res, next) => {
     const nextOrder = Number(group.member_count) + 1;
 
     await conn.query(
-      `INSERT INTO group_members (group_id, user_id, role, payout_order)
-       VALUES (?, ?, 'member', ?)`,
+      `INSERT INTO group_members (group_id, user_id, role, payout_order, joined_at)
+       VALUES (?, ?, 'member', ?, NOW())`,
       [req.params.id, req.user.id, nextOrder]
     );
 
@@ -592,15 +616,16 @@ router.post('/:id/join', authenticate, async (req, res, next) => {
       [req.params.id]
     );
 
-    for (const admin of admins) {
-      await createNotification(conn, {
-        userId: admin.user_id,
+    await createNotificationsForUsers(
+      conn,
+      admins.map((admin) => admin.user_id),
+      {
         title: 'New member joined',
-        message: 'A new member joined your group.',
+        message: `${req.user.full_name || 'A new member'} joined ${group.name}.`,
         type: 'group_update',
         relatedGroupId: req.params.id,
-      });
-    }
+      }
+    );
 
     await conn.commit();
 
@@ -714,11 +739,6 @@ router.post(
       return res.status(403).json({ success: false, message: 'Only group admins can select winners' });
     }
 
-    console.log('Winner selection request:');
-    console.log('- Group ID:', req.params.id);
-    console.log('- User ID:', req.user.id);
-    console.log('- Recipient ID:', req.body.recipient_id);
-
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -729,15 +749,10 @@ router.post(
         recipientId: req.body.recipient_id ? Number(req.body.recipient_id) : null,
       });
 
-      console.log('Round selected:', round);
-      console.log('Eligible winner IDs will be checked...');
-
       let closeResult = await closeCurrentRound(conn, {
         groupId: req.params.id,
         adminUserId: req.user.id,
       });
-
-      console.log('Round closed result:', closeResult);
 
 
 
@@ -841,6 +856,17 @@ router.post('/:id/payments/simulate-all', authenticate, async (req, res, next) =
       [req.params.id, round.id]
     );
 
+    try {
+      await conn.query(
+        `UPDATE group_members SET has_paid_current_round = 1 WHERE group_id = ?`,
+        [req.params.id]
+      );
+    } catch (err) {
+      if (!err.message.includes('Unknown column')) {
+        throw err;
+      }
+    }
+
     await conn.commit();
     const details = await fetchGroupDetails(req.params.id, req.user.id);
     res.json({
@@ -904,17 +930,18 @@ router.post('/:id/restart-cycle', authenticate, async (req, res, next) => {
     const freshGroup = await getGroupById(conn, req.params.id);
     await createRound(conn, freshGroup, 1);
 
-    // Notify all members
+    // Notify all members in a single batch insert
     const members = await getGroupMembers(conn, req.params.id);
-    for (const member of members) {
-      await createNotification(conn, {
-        userId: member.user_id,
+    await createNotificationsForUsers(
+      conn,
+      members.map((member) => member.user_id),
+      {
         title: 'New cycle started!',
         message: `The admin has restarted ${group.name}. Round 1 is now open — please make your payment.`,
         type: 'group_update',
         relatedGroupId: req.params.id,
-      });
-    }
+      }
+    );
 
     await conn.commit();
     const details = await fetchGroupDetails(req.params.id, req.user.id);
@@ -956,17 +983,18 @@ router.post('/:id/close', authenticate, async (req, res, next) => {
 
     await conn.query(`UPDATE equb_groups SET status = 'cancelled' WHERE id = ?`, [req.params.id]);
 
-    // Notify all members
+    // Notify all members in a single batch insert
     const members = await getGroupMembers(conn, req.params.id);
-    for (const member of members) {
-      await createNotification(conn, {
-        userId: member.user_id,
+    await createNotificationsForUsers(
+      conn,
+      members.map((member) => member.user_id),
+      {
         title: 'Group closed',
-        message: `The Equb group has been permanently closed by the admin. Thank you for participating!`,
+        message: 'The Equb group has been permanently closed by the admin. Thank you for participating!',
         type: 'group_update',
         relatedGroupId: req.params.id,
-      });
-    }
+      }
+    );
 
     await conn.commit();
     const details = await fetchGroupDetails(req.params.id, req.user.id);
@@ -995,7 +1023,7 @@ router.get('/:id/report', authenticate, async (req, res, next) => {
       success: true,
       report: {
         ...details.report,
-        current_round: Number(details.current_round),
+        current_round: details.current_round?.round_number || details.group?.current_round_number || 0,
         payouts: details.payouts,
       },
     });

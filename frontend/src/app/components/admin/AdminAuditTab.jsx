@@ -1,14 +1,14 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import AuditLogs from "./AuditLogs";
+import { useI18n } from "../../providers/I18nProvider";
 
 function AdminAuditTab() {
+  const { t } = useI18n();
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Audit Logs</CardTitle>
-        <CardDescription>
-          View all admin actions and system activities
-        </CardDescription>
+        <CardTitle>{t("admin.auditTabTitle")}</CardTitle>
+        <CardDescription>{t("admin.auditTabDesc")}</CardDescription>
       </CardHeader>
       <CardContent>
         <AuditLogs />

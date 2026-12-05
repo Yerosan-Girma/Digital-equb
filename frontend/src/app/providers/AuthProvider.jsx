@@ -13,6 +13,7 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getStoredToken());
   const [user, setUser] = useState(() => getStoredUser());
   const [loading, setLoading] = useState(Boolean(getStoredToken()));
+  const [refreshing, setRefreshing] = useState(Boolean(getStoredToken() && getStoredUser()));
 
   function updateAuth(nextToken, nextUser) {
     setStoredAuth(nextToken, nextUser);
@@ -52,6 +53,8 @@ export function AuthProvider({ children }) {
         setLoading(false);
         
         // Refresh user data in background without blocking UI
+        // Keep refreshing=true until this completes so AdminRouteProtection
+        // doesn't redirect based on stale isAdmin value
         apiRequest("/api/auth/me", { token: storedToken, skipCache: true })
           .then(({ user: currentUser }) => {
             if (!cancelled) {
@@ -61,6 +64,11 @@ export function AuthProvider({ children }) {
           .catch((error) => {
             if (!cancelled && (error.status === 401 || error.status === 403)) {
               clearSession();
+            }
+          })
+          .finally(() => {
+            if (!cancelled) {
+              setRefreshing(false);
             }
           });
         return;
@@ -82,6 +90,7 @@ export function AuthProvider({ children }) {
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setRefreshing(false);
         }
       }
     }
@@ -97,14 +106,8 @@ export function AuthProvider({ children }) {
       method: "POST",
       body: { email, password },
     });
-
-    const { user: completeUser } = await apiRequest("/api/auth/me", {
-      token: payload.token,
-      skipCache: true,
-    });
-
-    updateAuth(payload.token, completeUser);
-    return { ...payload, user: completeUser };
+    updateAuth(payload.token, payload.user);
+    return payload;
   }
 
   async function signup(formData) {
@@ -112,35 +115,22 @@ export function AuthProvider({ children }) {
       method: "POST",
       body: formData,
     });
-
-    const { user: completeUser } = await apiRequest("/api/auth/me", {
-      token: payload.token,
-      skipCache: true,
-    });
-
-    updateAuth(payload.token, completeUser);
-    return { ...payload, user: completeUser };
+    updateAuth(payload.token, payload.user);
+    return payload;
   }
 
   async function loginWithGoogle(credential) {
     if (!credential) {
       throw new Error("No Google credential provided");
     }
-
     setLoading(true);
     try {
       const payload = await apiRequest("/api/auth/google", {
         method: "POST",
         body: { credential },
       });
-
-      const { user: completeUser } = await apiRequest("/api/auth/me", {
-        token: payload.token,
-        skipCache: true
-      });
-
-      updateAuth(payload.token, completeUser);
-      return { ...payload, user: completeUser };
+      updateAuth(payload.token, payload.user);
+      return payload;
     } catch (error) {
       throw error;
     } finally {
@@ -163,6 +153,7 @@ export function AuthProvider({ children }) {
       token,
       user,
       loading,
+      refreshing,
       isAuthenticated: Boolean(token && user),
       login,
       signup,
@@ -171,7 +162,7 @@ export function AuthProvider({ children }) {
       refreshUser,
       setUser: updateUser,
     }),
-    [token, user, loading]
+    [token, user, loading, refreshing]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

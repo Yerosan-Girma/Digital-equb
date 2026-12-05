@@ -65,7 +65,7 @@ router.post(
         success: true,
         message: 'Registration successful',
         token,
-        user: rows[0],
+        user: { ...rows[0], roles: [], isAdmin: false },
       });
     } catch (err) {
       next(err);
@@ -110,11 +110,20 @@ router.post(
       const token = signAuthToken(user);
       const safeUser = removePassword(user);
 
+      const [roleRows] = await pool.query(
+        `SELECT r.name FROM roles r
+         JOIN user_roles ur ON ur.role_id = r.id
+         WHERE ur.user_id = ?`,
+        [user.id]
+      );
+      const roles = roleRows.map(r => r.name);
+      const isAdmin = roles.includes('admin');
+
       res.json({
         success: true,
         message: 'Login successful',
         token,
-        user: safeUser,
+        user: { ...safeUser, roles, isAdmin },
       });
     } catch (err) {
       next(err);
@@ -230,11 +239,20 @@ router.post('/google', async (req, res, next) => {
 
     const token = signAuthToken(user);
 
+    const [roleRows] = await pool.query(
+      `SELECT r.name FROM roles r
+       JOIN user_roles ur ON ur.role_id = r.id
+       WHERE ur.user_id = ?`,
+      [user.id]
+    );
+    const roles = roleRows.map(r => r.name);
+    const isAdmin = roles.includes('admin');
+
     res.json({
       success: true,
       message: createdAccount ? 'Account created via Google' : 'Login successful',
       token,
-      user: removePassword(user),
+      user: { ...removePassword(user), roles, isAdmin },
     });
   } catch (err) {
     console.error('Google verification failed detail:', err);

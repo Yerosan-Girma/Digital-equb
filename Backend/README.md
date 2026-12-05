@@ -195,3 +195,66 @@ const authFetch = async (url, options = {}) => {
   });
 };
 ```
+
+## Developer Utility Scripts
+
+The following scripts in the backend root directory are developer tools for managing admin roles, database setup, and permissions. They are not part of the automated server process and should be run manually when needed.
+
+> **Note:** All scripts require a valid `.env` file with database credentials in the `backend/` directory before running.
+
+| Script | Description | When to Run |
+|--------|-------------|-------------|
+| `assign-admin-role.js` | Assigns the admin role to the primary admin account (`yerosang463@gmail.com`) by inserting into `user_roles`. | When the primary admin account needs the admin role assigned after a fresh DB setup. |
+| `check-admin-setup.js` | Runs a full diagnostic: checks that required tables exist, the admin user is found and active, the admin role exists, and the role is assigned. Auto-assigns the role if missing. | When debugging admin access issues or after a fresh database setup. |
+| `execute-all-sql.js` | Executes all SQL migration files in the `src/database/sql/` directory in sequence. | When setting up a fresh database or re-applying all schema migrations. |
+| `fix_permissions.js` | Repairs or resets the permissions data for roles in the database. | When role permission definitions are missing or corrupted. |
+| `make_admin.js` | Assigns the admin role to any user by email. Usage: `node make_admin.js <email>` (defaults to `zerishyero@gmail.com`). Supports TiDB Cloud via SSL. | When any user account needs the admin role granted from the command line. |
+| `reset_admin.js` | Resets the admin user's credentials or role assignment to a known-good state. | When admin access is lost and needs to be restored. |
+| `update_admin_perms.js` | Updates the JSON permissions array stored in the `admin` role record. | When the admin role's permission list needs to be updated or extended. |
+
+### Required Environment Variables
+
+All scripts use the standard `.env` variables:
+
+```env
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=<your_db_user>
+DB_PASSWORD=<your_db_password>
+DB_NAME=digital-equb
+```
+
+`make_admin.js` also supports TiDB Cloud connections — set `DB_HOST` to your TiDB Cloud host and SSL will be enabled automatically.
+
+
+---
+
+## Developer Utility Scripts
+
+The following scripts in the backend root directory are developer tools for managing admin roles, database setup, and permissions. They are **not** part of the automated server process and must be run manually when needed.
+
+> **Note:** All scripts require a valid `.env` file with database credentials in the `backend/` directory before running.
+
+| Script | Description | When to Run |
+|--------|-------------|-------------|
+| `assign-admin-role.js` | Assigns the admin role to the primary admin account (`yerosang463@gmail.com`) by inserting into `user_roles`. | When the primary admin account needs the admin role assigned after a fresh DB setup. |
+| `check-admin-setup.js` | Runs a full diagnostic: verifies required tables exist, the admin user is found and active, the admin role exists, and the role is assigned. Auto-assigns the role if missing. | When debugging admin access issues or after a fresh database setup. |
+| `execute-all-sql.js` | Executes all SQL migration/schema files in `src/database/sql/` in sequence. | When setting up a fresh database or re-applying all schema migrations at once. |
+| `fix_permissions.js` | Repairs or resets the permissions data for roles in the database. | When role permission definitions are missing or corrupted. |
+| `make_admin.js` | Assigns the admin role to any user by email. Usage: `node make_admin.js <email>` (defaults to `zerishyero@gmail.com`). Supports TiDB Cloud via SSL. | When any user account needs the admin role granted from the command line. |
+| `reset_admin.js` | Resets the admin user credentials or role assignment to a known-good state. | When admin access is lost and needs to be restored. |
+| `update_admin_perms.js` | Updates the JSON permissions array stored in the `admin` role record in the database. | When the admin role's permission list needs to be updated or extended. |
+
+### Required Environment Variables
+
+All scripts use the standard `.env` variables:
+
+```env
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=<your_db_user>
+DB_PASSWORD=<your_db_password>
+DB_NAME=digital-equb
+```
+
+`make_admin.js` also supports TiDB Cloud — set `DB_HOST` to your TiDB Cloud hostname and SSL will be enabled automatically.

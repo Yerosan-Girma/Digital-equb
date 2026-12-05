@@ -1,659 +1,1103 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import confetti from "canvas-confetti";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Crown,
   Users,
-  DollarSign,
+  Wallet,
   Calendar,
   Award,
   Bell,
   Settings,
-  UserMinus,
   FileText,
-  CheckCircle,
+  CheckCircle2,
+  ArrowLeft,
+  RotateCcw,
+  CheckCheck,
+  AlertCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Button } from "../components/ui/button";
 import { Progress } from "../components/ui/progress";
-import { Avatar, AvatarFallback } from "../components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { Badge } from "../components/ui/badge";
+import { Skeleton } from "../components/ui/skeleton";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
+import { Textarea } from "../components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { apiRequest } from "../lib/api";
-
-function initials(name) {
-  return (name || "User")
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
-function formatDate(dateValue) {
-  if (!dateValue) {
-    return "Not scheduled";
-  }
-
-  return new Date(dateValue).toLocaleDateString();
-}
+import { formatBirr, formatDate, getInitials, getOptimizedAvatarUrl } from "../lib/format";
+import { useI18n } from "../providers/I18nProvider";
 
 export function GroupDetailPage() {
   const { groupId } = useParams();
   const navigate = useNavigate();
+  const { t, translateStatus, translateFrequency } = useI18n();
+
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [details, setDetails] = useState(null);
   const [busyAction, setBusyAction] = useState("");
 
-  // Auto-scroll and celebrate when something big happens
-  useEffect(() => {
-    const isCompleted = details?.group?.status === "completed";
-    const hasWinner = !!details?.group?.current_winner_name;
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [celebrationDismissed, setCelebrationDismissed] = useState(false);
+  const [showSettingsDialog, setShowSettingsDialog] = useState(false);
+  const [showReportDialog, setShowReportDialog] = useState(false);
+  const [reportData, setReportData] = useState(null);
+  const [manualWinnerId, setManualWinnerId] = useState("");
+  const [confirmState, setConfirmState] = useState(null);
 
-    if ((isCompleted || hasWinner) && details?.group?.my_role === "admin") {
-      // 1. Smoothly glide to the top so news is visible
-      window.scrollTo({ top: 0, behavior: "smooth" });
+  const [editForm, setEditForm] = useState({
+    name: "",
+    description: "",
+    status: "open",
+    winner_selection_mode: "random",
+  });
 
-      // 2. Fire the celebration!
-      confetti({
-        particleCount: 150,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ["#1E3A8A", "#3B82F6", "#F59E0B", "#10B981"],
-      });
-    }
-  }, [details?.group?.status, details?.group?.current_winner_name]);
-
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadGroup() {
-      try {
-        const response = await apiRequest(`/api/groups/${groupId}`);
-        if (!ignore) {
-          setDetails(response);
-        }
-      } catch (error) {
-        if (!ignore) {
-          setDetails(null);
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
+  const loadGroup = useCallback(async ({ skipCache = false, signal } = {}) => {
+    setError("");
+    try {
+      const response = await apiRequest(`/api/groups/${groupId}`, { skipCache, signal });
+      setDetails(response);
+      if (response.group) {
+        setEditForm({
+          name: response.group.name || "",
+          description: response.group.description || "",
+          status: response.group.status || "open",
+          winner_selection_mode: response.group.winner_selection_mode || "random",
+        });
       }
+    } catch (err) {
+      if (err?.name !== "AbortError") {
+        setError(err.message || "Failed to load group details.");
+        setDetails(null);
+      }
+    } finally {
+      setLoading(false);
     }
-
-    loadGroup();
-    return () => {
-      ignore = true;
-    };
   }, [groupId]);
 
-  async function refreshGroup() {
-    const response = await apiRequest(`/api/groups/${groupId}`);
-    setDetails(response);
-  }
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setCelebrationDismissed(false);
+    loadGroup({ signal: controller.signal });
+    return () => controller.abort();
+  }, [loadGroup]);
 
-  async function runAction(actionKey, callback) {
+  useEffect(() => {
+    const isCompleted = details?.group?.status === "completed";
+    const isAdmin = details?.group?.my_role === "admin";
+    if (isCompleted && isAdmin && !celebrationDismissed) {
+      setShowCelebration(true);
+      (async () => {
+        try {
+          const { default: confetti } = await import("canvas-confetti");
+          confetti({
+            particleCount: 90,
+            spread: 65,
+            origin: { y: 0.6 },
+            colors: ["#1E3A8A", "#2563EB", "#10B981", "#F59E0B"],
+          });
+        } catch {
+          // cosmetic
+        }
+      })();
+    }
+  }, [details?.group?.status, details?.group?.my_role, celebrationDismissed]);
+
+  async function runAction(actionKey, callback, successMessage) {
     setBusyAction(actionKey);
     try {
-      await callback();
-      await refreshGroup();
-    } catch (error) {
-      // Better error handling with user-friendly messages
-      const errorMessage = error.message || 'An unexpected error occurred';
-      console.error(`Action ${actionKey} failed:`, error);
-      
-      // Use toast or alert based on error type
-      if (error.status === 403) {
-        window.alert('Permission denied: You do not have access to perform this action.');
-      } else if (error.status === 404) {
-        window.alert('Not found: The requested resource was not found.');
-      } else if (error.status >= 500) {
-        window.alert('Server error: Please try again later.');
-      } else {
-        window.alert(errorMessage);
+      const result = await callback();
+      await loadGroup({ skipCache: true });
+      if (successMessage) {
+        toast.success(typeof successMessage === "function" ? successMessage(result) : successMessage);
       }
+      return result;
+    } catch (err) {
+      toast.error(err.message || "Action failed. Please try again.");
+      return null;
     } finally {
       setBusyAction("");
     }
   }
 
   if (loading) {
-    return <div className="text-gray-600">Loading group details...</div>;
-  }
-
-  if (!details?.group) {
     return (
-      <div className="text-center py-12">
-        <p className="text-gray-500">Group not found</p>
+      <div className="space-y-6">
+        <Skeleton className="h-44 rounded-2xl" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-xl" />
+          ))}
+        </div>
+        <div className="grid lg:grid-cols-3 gap-6">
+          <Skeleton className="h-80 rounded-xl lg:col-span-2" />
+          <Skeleton className="h-80 rounded-xl" />
+        </div>
       </div>
     );
   }
 
-  const { group, members = [], report = {} } = details;
+  if (!details?.group) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center px-4">
+        <AlertCircle className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+        <p className="text-base font-semibold text-slate-900">{error || t("groupDetail.groupNotFound")}</p>
+        <p className="text-xs text-slate-500 mt-1">{t("groupDetail.groupNotFoundHint")}</p>
+        <Link to="/dashboard/groups" className="inline-block mt-4">
+          <Button variant="outline">
+            <ArrowLeft className="w-4 h-4 mr-1.5" />
+            {t("groupDetail.backToGroups")}
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const { group, members = [], payouts = [], report = {} } = details;
   const isAdmin = group.my_role === "admin";
   const isMember = Boolean(group.my_role);
   const paidMembers = members.filter((member) => member.has_paid_current_round).length;
   const allMembersPaid = members.length > 0 && paidMembers === members.length;
+  const eligibleMembers = members.filter((m) => m.has_paid_current_round && !m.has_received_payout);
   const latestWinnerName = group.latest_winner_name || group.current_winner_name;
   const latestWinnerRound = group.latest_winner_round_number;
 
-  // Debug logging for member payment status
-  console.log('Member payment status debug:');
-  console.log('- Total members:', members.length);
-  console.log('- Paid members:', paidMembers);
-  console.log('- All members paid:', allMembersPaid);
-  console.log('- Members with payment status:', members.map(m => ({ id: m.user_id, name: m.full_name, paid: m.has_paid_current_round })));
-
   async function handleJoinGroup() {
-    await runAction("join", async () => {
-      const response = await apiRequest(`/api/groups/${groupId}/join`, { method: "POST" });
-      if (response.success) {
-        // Success feedback will be handled by refreshGroup()
-        console.log('Successfully joined group');
-      }
-    });
+    await runAction(
+      "join",
+      () => apiRequest(`/api/groups/${groupId}/join`, { method: "POST" }),
+      "Successfully joined the Equb group"
+    );
   }
 
-  async function handleSelectWinner() {
-    await runAction("selectWinner", async () => {
-      console.log('Starting winner selection...');
-      console.log('Group ID:', groupId);
-      console.log('All members paid:', allMembersPaid);
-      
-      const response = await apiRequest(`/api/groups/${groupId}/winner/select`, { method: "POST", body: {} });
-      console.log('Winner selection response:', response);
-      
-      if (response.success) {
-        console.log('Winner selected successfully');
-      } else {
-        console.error('Winner selection failed:', response.message);
-      }
-    });
+  async function handleSelectWinner(recipientId = null) {
+    const body = recipientId ? { recipient_id: Number(recipientId) } : {};
+    await runAction(
+      "selectWinner",
+      () => apiRequest(`/api/groups/${groupId}/winner/select`, { method: "POST", body }),
+      (res) => res?.message || "Round winner selected"
+    );
+    setManualWinnerId("");
   }
 
   async function handleSendReminder() {
-    await runAction("sendReminder", async () => {
-      const response = await apiRequest(`/api/groups/${groupId}/reminders`, { method: "POST" });
-      window.alert(response.message);
-    });
-  }
-
-  async function handleCloseRound() {
-    await runAction("closeRound", async () => {
-      const response = await apiRequest(`/api/groups/${groupId}/round/close`, { method: "POST" });
-      window.alert(response.message);
-    });
-  }
-
-  async function handleToggleGroupStatus() {
-    const nextStatus = group.status === "open" ? "active" : "open";
-    await runAction("settings", async () => {
-      await apiRequest(`/api/groups/${groupId}`, {
-        method: "PUT",
-        body: {
-          status: nextStatus,
-          auto_select_winner: group.auto_select_winner ? false : true,
-          winner_selection_mode: group.auto_select_winner ? "manual" : "random",
-        },
-      });
-    });
+    await runAction(
+      "sendReminder",
+      () => apiRequest(`/api/groups/${groupId}/reminders`, { method: "POST" }),
+      (res) => res?.message || "Reminders sent"
+    );
   }
 
   async function handleSimulateAllPayments() {
-    await runAction("simulateAll", async () => {
-      const response = await apiRequest(`/api/groups/${groupId}/payments/simulate-all`, { method: "POST" });
-      window.alert(response.message);
-    });
+    await runAction(
+      "simulateAll",
+      () => apiRequest(`/api/groups/${groupId}/payments/simulate-all`, { method: "POST" }),
+      (res) => res?.message || "Pending payments marked as completed"
+    );
   }
 
-  async function handleRemoveMember(userId, memberName) {
-    if (!window.confirm(`Are you sure you want to remove ${memberName || 'this member'} from the group? This action cannot be undone.`)) {
-      return;
+  async function handleSaveSettings(e) {
+    e.preventDefault();
+    const res = await runAction(
+      "settings",
+      () =>
+        apiRequest(`/api/groups/${groupId}`, {
+          method: "PUT",
+          body: {
+            name: editForm.name.trim(),
+            description: editForm.description.trim(),
+            status: editForm.status,
+            winner_selection_mode: editForm.winner_selection_mode,
+            auto_select_winner: editForm.winner_selection_mode === "random",
+          },
+        }),
+      "Group settings updated"
+    );
+    if (res) {
+      setShowSettingsDialog(false);
     }
-
-    await runAction(`remove-${userId}`, async () => {
-      await apiRequest(`/api/groups/${groupId}/members/${userId}`, { method: "DELETE" });
-    });
   }
 
   async function handleViewReport() {
+    setBusyAction("report");
     try {
-      const response = await apiRequest(`/api/groups/${groupId}/report`);
-      window.alert(
-        `Collected: ${response.report.total_collected} Birr\nPaid out: ${response.report.total_paid_out} Birr\nPending payments: ${response.report.pending_payments}`
-      );
-    } catch (error) {
-      window.alert(error.message);
+      const response = await apiRequest(`/api/groups/${groupId}/report`, { skipCache: true });
+      setReportData(response.report);
+      setShowReportDialog(true);
+    } catch (err) {
+      toast.error(err.message || "Could not load group report");
+    } finally {
+      setBusyAction("");
     }
-  }
-
-  async function handleRestartCycle() {
-    if (!window.confirm("Restart a new payment cycle from Round 1? All members will need to pay again.")) {
-      return;
-    }
-    await runAction("restartCycle", async () => {
-      await apiRequest(`/api/groups/${groupId}/restart-cycle`, { method: "POST" });
-    });
-  }
-
-  async function handleCloseGroup() {
-    if (!window.confirm("Permanently close this group? This action cannot be undone.")) {
-      return;
-    }
-    await runAction("closeGroup", async () => {
-      await apiRequest(`/api/groups/${groupId}/close`, { method: "POST" });
-    });
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link
+          to="/dashboard/groups"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          {t("groupDetail.backToGroups")}
+        </Link>
+        <Badge variant="outline" className="capitalize bg-white border-slate-200 text-slate-700">
+          {group.is_public ? t("common.publicLabel") : t("common.privateLabel")} · {translateFrequency(group.frequency)}
+        </Badge>
+      </div>
 
-      {/* ── Cycle Completed Celebration Modal ───────────────────────── */}
-      <Dialog open={group.status === "completed" && isAdmin} onOpenChange={() => {}}>
-        <DialogContent className="sm:max-w-md border-2 border-yellow-400 shadow-xl bg-gradient-to-br from-yellow-50 via-white to-orange-50 overflow-hidden">
-          <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-yellow-400 via-orange-500 to-yellow-400"></div>
-
-          <DialogHeader className="pt-6 flex flex-col items-center">
-            <div className="text-5xl mb-3">🏆</div>
-            <DialogTitle className="text-2xl font-bold text-gray-900 text-center leading-tight">
-              Cycle Completed!
-            </DialogTitle>
-            <DialogDescription className="text-center text-sm text-gray-600 mt-2 px-4 leading-relaxed">
-              All members have received their payout.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-3 py-4 px-6">
-            <Button
-              className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 py-3 text-base font-semibold shadow-lg shadow-blue-900/20"
-              onClick={handleRestartCycle}
-              disabled={busyAction === "restartCycle"}
-            >
-              {busyAction === "restartCycle" ? (
-                "Restarting..."
-              ) : (
-                <>
-                  <span className="mr-2">↻</span>
-                  Start New Cycle
-                </>
+      {/* Group Hero Summary */}
+      <div className="bg-[#0F172A] text-white rounded-2xl p-5 sm:p-8 border border-slate-800 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{group.name}</h1>
+              <Badge className="capitalize bg-white/15 text-white border-white/20">
+                {translateStatus(group.display_status || group.status)}
+              </Badge>
+              {isAdmin && (
+                <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30">
+                  {t("groupDetail.coordinator")}
+                </Badge>
               )}
-            </Button>
-
-            <div className="flex gap-3">
-              <Button
-                variant="outline"
-                className="flex-1 border-gray-300 text-gray-600 py-2 text-sm hover:bg-gray-100"
-                onClick={handleViewReport}
-              >
-                <FileText className="w-4 h-4 mr-2" />
-                View Report
-              </Button>
-              <Button
-              variant="outline"
-              className="flex-1 border-red-400 text-red-600 hover:bg-red-50 py-2 text-sm"
-              onClick={handleCloseGroup}
-              disabled={busyAction === "closeGroup"}
-            >
-                {busyAction === "closeGroup" ? "Closing..." : (
-                  <>
-                    <span className="mr-2">🏁</span>
-                    Close Group
-                  </>
-                )}
-              </Button>
             </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* ── Group Header ──────────────────────────────────────────── */}
-      <div className="bg-gradient-to-r from-[#1E3A8A] to-[#3B82F6] text-white rounded-lg p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">{group.name}</h1>
-            <p className="text-blue-100 flex items-center gap-2 flex-wrap">
-              <Crown className="w-4 h-4" />
-              Admin: {group.admin_name || group.creator_name}
-              {isAdmin ? <Badge className="ml-2 bg-yellow-500 text-gray-900">You are admin</Badge> : null}
+            {group.description && (
+              <p className="text-sm text-slate-300 max-w-2xl">{group.description}</p>
+            )}
+            <p className="text-xs text-slate-400 flex items-center gap-1.5">
+              <Crown className="w-3.5 h-3.5 text-amber-400" />
+              {t("groupDetail.coordinator")}: {group.admin_name || group.creator_name}
             </p>
           </div>
-          <div className="text-right">
-            <p className="text-blue-100 text-sm">Round Progress</p>
-            <p className="text-2xl font-bold">
+
+          <div className="sm:text-right shrink-0">
+            <p className="text-xs uppercase tracking-wider text-slate-400">{t("groupDetail.activeRound")}</p>
+            <p className="text-2xl sm:text-3xl font-bold tabular-nums mt-0.5">
               {group.current_round_number || 0} / {group.total_rounds || group.max_members}
             </p>
           </div>
         </div>
+
         <div className="mt-6">
-          <Progress value={group.progress_percentage || 0} className="h-3 bg-blue-900" />
-          <div className="flex justify-between text-sm mt-2 text-blue-100">
-            <span>{group.progress_percentage || 0}% Complete</span>
-            <span>{Math.max((group.total_rounds || 0) - (group.current_round_number || 0), 0)} rounds remaining</span>
+          <Progress value={group.progress_percentage || 0} className="h-2.5 bg-white/15" />
+          <div className="flex justify-between text-xs mt-2 text-slate-300 tabular-nums">
+            <span>{group.progress_percentage || 0}%</span>
+            <span>
+              {t("groupDetail.roundOf", {
+                current: group.current_round_number || 0,
+                total: group.total_rounds || group.max_members,
+              })}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* ── Stats Cards ───────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="border-0 shadow-sm bg-white">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Members</p>
-                <p className="text-xl font-bold text-gray-900">{group.member_count}/{group.max_members}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm bg-white">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-green-50 text-green-600 rounded-xl">
-                <DollarSign className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Round Pool</p>
-                <p className="text-xl font-bold text-gray-900">{Number(group.contribution_amount) * Number(group.member_count)} Birr</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm bg-white">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Next Payment</p>
-                <p className="text-base font-bold text-gray-900">{formatDate(group.next_payment_date)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm bg-white">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-yellow-50 text-yellow-600 rounded-xl">
-                <CheckCircle className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500 font-medium uppercase tracking-wide">Paid This Round</p>
-                <p className="text-xl font-bold text-gray-900">{paidMembers}/{members.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Key Metrics — Unified Horizontal Ledger Bar */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-white p-3.5 sm:p-5 flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500 font-medium uppercase tracking-wide truncate">
+              {t("groupDetail.membersMetric")}
+            </p>
+            <p className="text-base sm:text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+              {group.member_count}/{group.max_members}
+            </p>
+          </div>
+          <Users className="w-5 h-5 text-[#1E3A8A] shrink-0" />
+        </div>
+
+        <div className="bg-white p-3.5 sm:p-5 flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500 font-medium uppercase tracking-wide truncate">
+              {t("groupDetail.roundPool")}
+            </p>
+            <p className="text-base sm:text-lg font-bold text-slate-900 tabular-nums truncate mt-0.5">
+              {formatBirr(Number(group.contribution_amount) * Number(group.member_count))}
+            </p>
+          </div>
+          <Wallet className="w-5 h-5 text-emerald-700 shrink-0" />
+        </div>
+
+        <div className="bg-white p-3.5 sm:p-5 flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500 font-medium uppercase tracking-wide truncate">
+              {t("groupDetail.dueDate")}
+            </p>
+            <p className="text-sm sm:text-base font-bold text-slate-900 truncate mt-0.5">
+              {formatDate(group.next_payment_date, t("groupDetail.notScheduled"))}
+            </p>
+          </div>
+          <Calendar className="w-5 h-5 text-indigo-700 shrink-0" />
+        </div>
+
+        <div className="bg-white p-3.5 sm:p-5 flex items-center justify-between gap-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] text-slate-500 font-medium uppercase tracking-wide truncate">
+              {t("groupDetail.paidThisRound")}
+            </p>
+            <p className="text-base sm:text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+              {paidMembers}/{members.length}
+            </p>
+          </div>
+          <CheckCircle2 className="w-5 h-5 text-amber-700 shrink-0" />
+        </div>
       </div>
 
-      {/* ── Current Winner Banner ──────────────────────────────────── */}
-      {latestWinnerName ? (
-        <div className="flex items-center gap-5 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 border border-yellow-200 rounded-xl p-5">
-          <div className="flex-shrink-0 w-14 h-14 bg-yellow-400 rounded-full flex items-center justify-center shadow-md">
-            <Award className="w-7 h-7 text-white" />
+      {/* Latest Winner Banner */}
+      {latestWinnerName && (
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 bg-emerald-50/70 border border-emerald-200 rounded-2xl p-5">
+          <div className="w-11 h-11 bg-emerald-600 rounded-xl flex items-center justify-center text-white shrink-0">
+            <Award className="w-6 h-6" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-widest text-yellow-700 mb-0.5">
-              {latestWinnerRound ? `Round ${latestWinnerRound} Winner` : "Latest Winner"}
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+              {latestWinnerRound
+                ? t("groupDetail.roundWinner", { round: latestWinnerRound })
+                : t("groupDetail.latestWinner")}
             </p>
-            <p className="text-2xl font-bold text-gray-900 truncate">{latestWinnerName}</p>
-            <p className="text-sm text-gray-500 mt-0.5">
-              Received {Number(group.contribution_amount) * Number(group.member_count)} Birr
-              {group.current_round_number ? ` · Round ${group.current_round_number} now active` : ""}
+            <p className="text-xl font-bold text-slate-900 truncate">{latestWinnerName}</p>
+            <p className="text-sm text-slate-600">
+              {t("groupDetail.payoutPot", {
+                amount: formatBirr(Number(group.contribution_amount) * Number(group.member_count)),
+              })}
             </p>
           </div>
         </div>
-      ) : null}
+      )}
 
-      {/* ── Main 2-col Layout ─────────────────────────────────────── */}
-      <div className="grid lg:grid-cols-3 gap-6 items-start">
+      {/* Completed Cycle Banner */}
+      {group.status === "completed" && isAdmin && (
+        <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">This Equb cycle is complete</p>
+            <p className="text-xs text-slate-600">
+              All members have received their payout. You can start a new cycle or close the group.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              className="bg-[#1E3A8A] hover:bg-[#1E3A8A]/90"
+              onClick={() =>
+                setConfirmState({
+                  title: "Start a new cycle?",
+                  description:
+                    "This resets round history and opens Round 1 for fresh contributions from all members.",
+                  confirmLabel: "Start New Cycle",
+                  onConfirm: () =>
+                    runAction(
+                      "restartCycle",
+                      () => apiRequest(`/api/groups/${groupId}/restart-cycle`, { method: "POST" }),
+                      "New Equb cycle started"
+                    ),
+                })
+              }
+            >
+              <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
+              New Cycle
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-red-200 text-red-600 hover:bg-red-50"
+              onClick={() =>
+                setConfirmState({
+                  title: "Permanently close this Equb?",
+                  description: "Once closed, no further rounds or payments can run in this group.",
+                  confirmLabel: "Close Group",
+                  destructive: true,
+                  onConfirm: () =>
+                    runAction(
+                      "closeGroup",
+                      () => apiRequest(`/api/groups/${groupId}/close`, { method: "POST" }),
+                      "Group permanently closed"
+                    ),
+                })
+              }
+            >
+              Close Group
+            </Button>
+          </div>
+        </div>
+      )}
 
-        {/* LEFT — Members + Snapshot + History */}
-        <div className="lg:col-span-2 space-y-6">
-
-          {/* Members Table */}
-          <Card className="border-0 shadow-sm">
-            <CardHeader className="pb-3 border-b">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Users className="w-4 h-4 text-[#1E3A8A]" />
-                Members
-                <Badge className="ml-auto bg-blue-50 text-blue-700 border-blue-200 font-semibold">{members.length}</Badge>
+      {/* Main Content Grid */}
+      <div className="grid lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8 space-y-6">
+          {/* Members Table / Mobile Card List */}
+          <Card className="border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">
+            <CardHeader className="pb-3 border-b border-slate-100">
+              <CardTitle className="flex items-center justify-between gap-2 text-base font-semibold">
+                <span className="flex items-center gap-2 min-w-0">
+                  <Users className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                  <span className="truncate">{t("groupDetail.membersRoundStatus")}</span>
+                </span>
+                <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 tabular-nums shrink-0">
+                  {t("groupDetail.membersPaidRatio", { paid: paidMembers, total: members.length })}
+                </Badge>
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-gray-50/70">
-                    <TableHead className="pl-6">Member</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Joined</TableHead>
-                    <TableHead className="text-right pr-6">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {members.map((member) => (
-                    <TableRow key={member.user_id} className="hover:bg-gray-50/50">
-                      <TableCell className="pl-6">
-                        <div className="flex items-center gap-3">
-                          <Avatar className="w-8 h-8">
-                            <AvatarFallback className="bg-[#1E3A8A] text-white text-xs font-bold">
-                              {initials(member.full_name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div>
-                            <p className="font-medium text-sm text-gray-900">{member.full_name}</p>
-                            {member.role === "admin" ? (
-                              <span className="text-xs text-blue-600 font-medium">Admin</span>
-                            ) : null}
-                          </div>
+              {/* Mobile Card List */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {members.map((member) => (
+                  <div key={member.user_id} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar className="w-9 h-9 border border-slate-200 shrink-0">
+                          <AvatarImage
+                            src={getOptimizedAvatarUrl(member.avatar_url, 64)}
+                            alt={member.full_name}
+                            width={36}
+                            height={36}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                          <AvatarFallback className="bg-[#1E3A8A] text-white text-xs font-semibold">
+                            {getInitials(member.full_name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm text-slate-900 truncate">{member.full_name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {member.role === "admin"
+                              ? t("groupDetail.coordinator")
+                              : member.phone || formatDate(member.joined_at)}
+                          </p>
                         </div>
-                      </TableCell>
-                      <TableCell className="text-gray-500 text-sm">{member.phone}</TableCell>
-                      <TableCell className="text-gray-500 text-sm">
-                        {member.joined_at ? new Date(member.joined_at).toLocaleDateString() : "—"}
-                      </TableCell>
-                      <TableCell className="text-right pr-6">
-                        <div className="flex items-center justify-end gap-2">
-                          {member.has_paid_current_round ? (
-                            <Badge className="bg-green-50 text-green-700 border-green-200">✓ Paid</Badge>
-                          ) : (
-                            <Badge className="bg-amber-50 text-amber-700 border-amber-200">Pending</Badge>
-                          )}
-                          {isAdmin && member.role !== "admin" ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-red-500 hover:text-red-700 hover:bg-red-50 h-7 px-2 text-xs"
-                              onClick={() => handleRemoveMember(member.user_id)}
-                              disabled={busyAction === `remove-${member.user_id}`}
-                            >
-                              Remove
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {member.has_received_payout && (
+                          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[11px]">
+                            {t("groupDetail.wonBadge")}
+                          </Badge>
+                        )}
+                        {member.has_paid_current_round ? (
+                          <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[11px]">
+                            {translateStatus("paid")}
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[11px]">
+                            {translateStatus("pending")}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+
+                    {isAdmin && member.role !== "admin" && (
+                      <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+                        <span className="text-slate-500">{member.phone || "—"}</span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 h-8 text-xs px-2.5"
+                          disabled={busyAction === `remove-${member.user_id}`}
+                          onClick={() =>
+                            setConfirmState({
+                              title: `Remove ${member.full_name}?`,
+                              description:
+                                "This removes the member and deletes their pending payments from this Equb.",
+                              confirmLabel: "Remove Member",
+                              destructive: true,
+                              onConfirm: () =>
+                                runAction(
+                                  `remove-${member.user_id}`,
+                                  () =>
+                                    apiRequest(`/api/groups/${groupId}/members/${member.user_id}`, {
+                                      method: "DELETE",
+                                    }),
+                                  `${member.full_name} removed from group`
+                                ),
+                            })
+                          }
+                        >
+                          {t("common.remove")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50/70">
+                      <TableHead className="pl-5">{t("admin.columns.member")}</TableHead>
+                      <TableHead>{t("admin.columns.phone")}</TableHead>
+                      <TableHead>Payout Turn</TableHead>
+                      <TableHead>{t("admin.columns.status")}</TableHead>
+                      {isAdmin && <TableHead className="text-right pr-5">{t("common.actions")}</TableHead>}
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {members.map((member) => (
+                      <TableRow key={member.user_id}>
+                        <TableCell className="pl-5">
+                          <div className="flex items-center gap-2.5">
+                            <Avatar className="w-8 h-8 border border-slate-200">
+                              <AvatarImage
+                                src={getOptimizedAvatarUrl(member.avatar_url, 64)}
+                                alt={member.full_name}
+                                width={32}
+                                height={32}
+                                loading="lazy"
+                                decoding="async"
+                              />
+                              <AvatarFallback className="bg-[#1E3A8A] text-white text-xs font-semibold">
+                                {getInitials(member.full_name)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div>
+                              <p className="font-medium text-sm text-slate-900">{member.full_name}</p>
+                              <p className="text-[11px] text-slate-500 capitalize">
+                                {member.role === "admin"
+                                  ? t("groupDetail.coordinator")
+                                  : formatDate(member.joined_at)}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-sm text-slate-600">{member.phone || "—"}</TableCell>
+                        <TableCell>
+                          {member.has_received_payout ? (
+                            <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs">
+                              {t("groupDetail.wonBadge")}
+                            </Badge>
+                          ) : (
+                            <span className="text-xs text-slate-500">Eligible</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {member.has_paid_current_round ? (
+                            <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                              {translateStatus("paid")}
+                            </Badge>
+                          ) : (
+                            <Badge className="bg-amber-50 text-amber-700 border-amber-200">
+                              {translateStatus("pending")}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        {isAdmin && (
+                          <TableCell className="text-right pr-5">
+                            {member.role !== "admin" ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50 h-8 text-xs"
+                                disabled={busyAction === `remove-${member.user_id}`}
+                                onClick={() =>
+                                  setConfirmState({
+                                    title: `Remove ${member.full_name}?`,
+                                    description:
+                                      "This removes the member and deletes their pending payments from this Equb.",
+                                    confirmLabel: "Remove Member",
+                                    destructive: true,
+                                    onConfirm: () =>
+                                      runAction(
+                                        `remove-${member.user_id}`,
+                                        () =>
+                                          apiRequest(`/api/groups/${groupId}/members/${member.user_id}`, {
+                                            method: "DELETE",
+                                          }),
+                                        `${member.full_name} removed from group`
+                                      ),
+                                  })
+                                }
+                              >
+                                {t("common.remove")}
+                              </Button>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
 
-          {/* Group Snapshot + Winner History side by side */}
+          {/* Financial Snapshot + Payout History */}
           <div className="grid sm:grid-cols-2 gap-4">
-            <Card className="border-0 shadow-sm">
-              <CardHeader className="pb-3 border-b">
-                <CardTitle className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Group Snapshot</CardTitle>
+            <Card className="border-slate-200 bg-white">
+              <CardHeader className="pb-3 border-b border-slate-100">
+                <CardTitle className="text-sm font-semibold text-slate-900">
+                  {t("groupDetail.cycleFinancialLedger")}
+                </CardTitle>
               </CardHeader>
-              <CardContent className="pt-4 space-y-3">
-                {[
-                  { label: "Total collected", value: `${report.total_collected || 0} Birr`, color: "text-green-600" },
-                  { label: "Pending payments", value: report.pending_payments || 0, color: "text-amber-600" },
-                  { label: "Paid out", value: `${report.total_paid_out || 0} Birr`, color: "text-blue-600" },
-                ].map(({ label, value, color }) => (
-                  <div key={label} className="flex items-center justify-between py-1.5 border-b last:border-b-0">
-                    <span className="text-sm text-gray-500">{label}</span>
-                    <span className={`text-sm font-bold ${color}`}>{value}</span>
-                  </div>
-                ))}
+              <CardContent className="pt-4 space-y-3 text-sm">
+                <div className="flex justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-slate-500">Total collected</span>
+                  <span className="font-semibold text-emerald-700 tabular-nums">
+                    {formatBirr(report.total_collected || 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-100">
+                  <span className="text-slate-500">Total paid out</span>
+                  <span className="font-semibold text-[#1E3A8A] tabular-nums">
+                    {formatBirr(report.total_paid_out || 0)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5">
+                  <span className="text-slate-500">Pending payments</span>
+                  <span className="font-semibold text-amber-700 tabular-nums">
+                    {report.pending_payments || 0}
+                  </span>
+                </div>
               </CardContent>
             </Card>
 
-            {details.payouts?.length ? (
-              <Card className="border-0 shadow-sm">
-                <CardHeader className="pb-3 border-b">
-                  <CardTitle className="text-sm font-semibold text-gray-700 uppercase tracking-wide">Winner History</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-4 space-y-2 max-h-56 overflow-y-auto">
-                  {details.payouts
-                    .slice()
-                    .reverse()
-                    .map((payout) => (
-                      <div key={payout.id} className="flex items-center justify-between py-2 border-b last:border-b-0">
-                        <div>
-                          <p className="text-sm font-semibold text-gray-800">Round {payout.round_number}</p>
-                          <p className="text-xs text-gray-500">{payout.recipient_name}</p>
+            <Card className="border-slate-200 bg-white">
+              <CardHeader className="pb-3 border-b border-slate-100">
+                <CardTitle className="text-sm font-semibold text-slate-900">
+                  {t("groupDetail.winnerPayoutHistory")}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-4">
+                {payouts.length === 0 ? (
+                  <div className="py-6 text-center text-slate-400">
+                    <Award className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="text-xs">{t("groupDetail.noPayoutsYet")}</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 max-h-56 overflow-y-auto">
+                    {payouts
+                      .slice()
+                      .reverse()
+                      .map((payout) => (
+                        <div
+                          key={payout.id}
+                          className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0"
+                        >
+                          <div>
+                            <p className="text-sm font-semibold text-slate-900">
+                              {t("workspace.roundPrefix")} {payout.round_number} · {payout.recipient_name}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {formatDate(payout.paid_at || payout.scheduled_date)}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm font-bold text-slate-900 tabular-nums">
+                              {formatBirr(payout.amount)}
+                            </p>
+                            <Badge variant="outline" className="text-[10px] capitalize bg-emerald-50 text-emerald-700 border-emerald-200">
+                              {translateStatus(payout.status)}
+                            </Badge>
+                          </div>
                         </div>
-                        <div className="text-right">
-                          <p className="text-sm font-bold text-gray-900">{payout.amount} Birr</p>
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-green-50 text-green-700 font-medium capitalize">{payout.status}</span>
-                        </div>
-                      </div>
-                    ))}
-                </CardContent>
-              </Card>
-            ) : (
-              <Card className="border-0 shadow-sm bg-gray-50/60">
-                <CardContent className="flex flex-col items-center justify-center py-12 text-center text-gray-400">
-                  <Award className="w-10 h-10 mb-3 opacity-30" />
-                  <p className="text-sm">No winners yet</p>
-                </CardContent>
-              </Card>
-            )}
+                      ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
         </div>
 
-        {/* RIGHT — Action Panel */}
-        <div className="space-y-4 lg:sticky lg:top-6">
+        {/* Right Action Panel */}
+        <div className="lg:col-span-4 space-y-4 lg:sticky lg:top-6">
           {isAdmin ? (
-            <Card className="border-0 shadow-sm">
-              <CardHeader className="pb-3 border-b bg-gradient-to-r from-[#1E3A8A]/5 to-blue-50 rounded-t-xl">
-                <CardTitle className="flex items-center gap-2 text-sm">
-                  <Crown className="w-4 h-4 text-yellow-500" />
-                  Admin Controls
+            <Card className="border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <CardHeader className="pb-3 border-b border-slate-100">
+                <CardTitle className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Crown className="w-4 h-4 text-amber-500" />
+                  {t("groupDetail.coordinatorControls")}
                 </CardTitle>
               </CardHeader>
-              <CardContent className="pt-4 space-y-2.5">
-                {/* Admin payment button */}
-                {members.find((m) => m.role === "admin" && !m.has_paid_current_round) ? (
+              <CardContent className="pt-4 space-y-3">
+                {members.some((m) => m.role === "admin" && !m.has_paid_current_round) && (
                   <Button
-                    className="w-full justify-start bg-green-600 hover:bg-green-700 text-sm h-10"
+                    className="w-full justify-start bg-emerald-600 hover:bg-emerald-700 text-white h-10 text-sm"
                     onClick={() => navigate(`/dashboard/payments?groupId=${groupId}`)}
                   >
-                    <DollarSign className="w-4 h-4 mr-2" />
-                    Make My Payment — Round {group.current_round_number || 1}
+                    <Wallet className="w-4 h-4 mr-2" />
+                    {t("groupDetail.goToPayments")} ({t("workspace.roundPrefix")} {group.current_round_number || 1})
                   </Button>
-                ) : null}
+                )}
 
-                {/* Select Winner */}
-                <Button
-                  className="w-full justify-start bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-sm h-10"
-                  onClick={handleSelectWinner}
-                  disabled={busyAction === "selectWinner" || !allMembersPaid}
-                  aria-label={busyAction === "selectWinner" ? "Selecting winner..." : allMembersPaid ? "Select random winner for current round" : "Wait for all members to pay"}
-                  title={allMembersPaid ? "Click to select a random winner from paid members" : "Winner selection available when all members have paid"}
-                >
-                  <Award className="w-4 h-4 mr-2" />
-                  {busyAction === "selectWinner" ? "Selecting..." : "Select Random Winner"}
-                </Button>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-700">{t("groupDetail.roundWinnerLabel")}</span>
+                    <span className={allMembersPaid ? "text-emerald-700 font-semibold" : "text-amber-700 font-medium"}>
+                      {t("groupDetail.membersPaidRatio", { paid: paidMembers, total: members.length })}
+                    </span>
+                  </div>
 
-                {/* Payment status hint */}
-                <div className={`rounded-lg px-3 py-2.5 text-xs font-medium flex items-center gap-2 ${allMembersPaid ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"}`}>
-                  <span>{allMembersPaid ? "[Done]" : "[Pending]"}</span>
-                  {allMembersPaid
-                    ? "All members paid — winner selection ready!"
-                    : `${paidMembers} of ${members.length} members paid`}
+                  {group.winner_selection_mode === "manual" && eligibleMembers.length > 0 && (
+                    <Select value={manualWinnerId} onValueChange={setManualWinnerId}>
+                      <SelectTrigger className="h-9 bg-white text-xs">
+                        <SelectValue placeholder={t("groupDetail.selectWinnerHint")} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {eligibleMembers.map((m) => (
+                          <SelectItem key={m.user_id} value={String(m.user_id)}>
+                            {m.full_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+
+                  <Button
+                    className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white h-10 text-sm"
+                    onClick={() =>
+                      handleSelectWinner(
+                        group.winner_selection_mode === "manual" ? manualWinnerId || null : null
+                      )
+                    }
+                    disabled={
+                      busyAction === "selectWinner" ||
+                      !allMembersPaid ||
+                      group.status === "completed" ||
+                      (group.winner_selection_mode === "manual" && !manualWinnerId)
+                    }
+                  >
+                    <Award className="w-4 h-4 mr-2" />
+                    {busyAction === "selectWinner"
+                      ? t("groupDetail.selectingWinner")
+                      : group.winner_selection_mode === "manual"
+                      ? t("groupDetail.confirmWinner")
+                      : t("groupDetail.drawRandomWinner")}
+                  </Button>
+
+                  {!allMembersPaid && group.status !== "completed" && (
+                    <p className="text-[11px] text-slate-500">
+                      {t("groupDetail.allMembersMustPay")}
+                    </p>
+                  )}
                 </div>
 
-                <div className="border-t pt-2.5 space-y-2">
+                <div className="space-y-2 pt-1">
                   <Button
                     variant="outline"
-                    className="w-full justify-start text-sm h-9"
+                    className="w-full justify-start h-9 text-sm border-slate-200"
                     onClick={handleSendReminder}
-                    disabled={busyAction === "sendReminder"}
+                    disabled={busyAction === "sendReminder" || allMembersPaid || group.status === "completed"}
                   >
-                    <Bell className="w-4 h-4 mr-2 text-gray-500" />
-                    Send Payment Reminders
+                    <Bell className="w-4 h-4 mr-2 text-slate-500" />
+                    {t("groupDetail.sendReminders")}
                   </Button>
+
+                  {!allMembersPaid && group.status !== "completed" && (
+                    <Button
+                      variant="outline"
+                      className="w-full justify-start h-9 text-sm border-slate-200"
+                      disabled={busyAction === "simulateAll"}
+                      onClick={() =>
+                        setConfirmState({
+                          title: "Simulate all pending round payments?",
+                          description:
+                            "Marks all pending members in the current round as paid using system auto-pay.",
+                          confirmLabel: "Mark All Paid",
+                          onConfirm: handleSimulateAllPayments,
+                        })
+                      }
+                    >
+                      <CheckCheck className="w-4 h-4 mr-2 text-slate-500" />
+                      {t("groupDetail.simulateAll")}
+                    </Button>
+                  )}
+
                   <Button
                     variant="outline"
-                    className="w-full justify-start text-sm h-9"
-                    onClick={handleToggleGroupStatus}
-                    disabled={busyAction === "settings"}
+                    className="w-full justify-start h-9 text-sm border-slate-200"
+                    onClick={() => setShowSettingsDialog(true)}
                   >
-                    <Settings className="w-4 h-4 mr-2 text-gray-500" />
-                    Edit Group Settings
+                    <Settings className="w-4 h-4 mr-2 text-slate-500" />
+                    {t("groupDetail.editSettings")}
                   </Button>
+
                   <Button
                     variant="outline"
-                    className="w-full justify-start text-sm h-9"
+                    className="w-full justify-start h-9 text-sm border-slate-200"
                     onClick={handleViewReport}
+                    disabled={busyAction === "report"}
                   >
-                    <FileText className="w-4 h-4 mr-2 text-gray-500" />
-                    View Full Report
+                    <FileText className="w-4 h-4 mr-2 text-slate-500" />
+                    {t("groupDetail.viewReport")}
                   </Button>
                 </div>
               </CardContent>
             </Card>
           ) : (
-            <Card className="border-0 shadow-sm">
-              <CardHeader className="pb-3 border-b">
-                <CardTitle className="text-sm text-gray-700">Group Info</CardTitle>
+            <Card className="border-slate-200 bg-white">
+              <CardHeader className="pb-3 border-b border-slate-100">
+                <CardTitle className="text-sm font-semibold text-slate-900">
+                  {t("groupDetail.equbSummary")}
+                </CardTitle>
               </CardHeader>
-              <CardContent className="pt-4 space-y-3">
-                {[
-                  { label: "Contribution", value: `${group.contribution_amount} Birr` },
-                  { label: "Frequency", value: group.frequency },
-                  { label: "Status", value: group.display_status || group.status },
-                ].map(({ label, value }) => (
-                  <div key={label} className="flex justify-between items-center py-1 border-b last:border-b-0">
-                    <span className="text-sm text-gray-500">{label}</span>
-                    <span className="text-sm font-semibold capitalize text-gray-900">{value}</span>
-                  </div>
-                ))}
-                <div className="pt-2">
-                  {!isMember && group.status === 'open' ? (
-                    <Button
-                      className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90"
-                      onClick={handleJoinGroup}
-                      disabled={busyAction === "join"}
-                    >
-                      {busyAction === "join" ? "Joining..." : "Join Group"}
-                    </Button>
-                  ) : isMember ? (
-                    <Button
-                      className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90"
-                      onClick={() => navigate(`/dashboard/payments?groupId=${groupId}`)}
-                    >
-                      <DollarSign className="w-4 h-4 mr-2" />
-                      Make Payment
-                    </Button>
-                  ) : null}
+              <CardContent className="pt-4 space-y-3 text-sm">
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-500">{t("groupDetail.contribution")}</span>
+                  <span className="font-semibold text-slate-900 tabular-nums">
+                    {formatBirr(group.contribution_amount)}
+                  </span>
                 </div>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-500">{t("groupDetail.frequency")}</span>
+                  <span className="font-semibold capitalize text-slate-900">
+                    {translateFrequency(group.frequency)}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1">
+                  <span className="text-slate-500">{t("groupDetail.status")}</span>
+                  <span className="font-semibold capitalize text-slate-900">
+                    {translateStatus(group.display_status || group.status)}
+                  </span>
+                </div>
+
+                {!isMember && group.status === "open" ? (
+                  <Button
+                    className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 mt-2"
+                    onClick={handleJoinGroup}
+                    disabled={busyAction === "join"}
+                  >
+                    {busyAction === "join" ? t("common.joining") : t("groupDetail.joinEqubGroup")}
+                  </Button>
+                ) : isMember ? (
+                  <Button
+                    className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 mt-2"
+                    onClick={() => navigate(`/dashboard/payments?groupId=${groupId}`)}
+                  >
+                    <Wallet className="w-4 h-4 mr-2" />
+                    {t("groupDetail.goToPayments")}
+                  </Button>
+                ) : null}
               </CardContent>
             </Card>
           )}
         </div>
       </div>
+
+      {/* Dismissible Cycle Completed Dialog */}
+      <Dialog
+        open={showCelebration}
+        onOpenChange={(open) => {
+          setShowCelebration(open);
+          if (!open) setCelebrationDismissed(true);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-2">
+              <Award className="w-6 h-6" />
+            </div>
+            <DialogTitle className="text-center text-xl">Equb Cycle Completed</DialogTitle>
+            <DialogDescription className="text-center">
+              All {group.member_count} members of {group.name} have received their payout.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-2.5 pt-2">
+            <Button
+              className="w-full bg-[#1E3A8A] hover:bg-[#1E3A8A]/90"
+              onClick={() => {
+                setShowCelebration(false);
+                setCelebrationDismissed(true);
+                runAction(
+                  "restartCycle",
+                  () => apiRequest(`/api/groups/${groupId}/restart-cycle`, { method: "POST" }),
+                  "New cycle started"
+                );
+              }}
+            >
+              <RotateCcw className="w-4 h-4 mr-2" />
+              Start New Cycle
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowCelebration(false);
+                setCelebrationDismissed(true);
+                handleViewReport();
+              }}
+            >
+              <FileText className="w-4 h-4 mr-2" />
+              View Cycle Report
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setShowCelebration(false);
+                setCelebrationDismissed(true);
+              }}
+            >
+              Continue Reviewing Group
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Group Settings Dialog */}
+      <Dialog open={showSettingsDialog} onOpenChange={setShowSettingsDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Group Settings</DialogTitle>
+            <DialogDescription>
+              Update group details, status, and winner selection mode.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveSettings} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-group-name">Group Name</Label>
+              <Input
+                id="edit-group-name"
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-group-desc">Description</Label>
+              <Textarea
+                id="edit-group-desc"
+                rows={3}
+                value={editForm.description}
+                onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Group Status</Label>
+                <Select
+                  value={editForm.status}
+                  onValueChange={(value) => setEditForm({ ...editForm, status: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="open">Open</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Winner Mode</Label>
+                <Select
+                  value={editForm.winner_selection_mode}
+                  onValueChange={(value) => setEditForm({ ...editForm, winner_selection_mode: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="random">Random Draw</SelectItem>
+                    <SelectItem value="manual">Manual Select</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setShowSettingsDialog(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" className="bg-[#1E3A8A]" disabled={busyAction === "settings"}>
+                {busyAction === "settings" ? "Saving..." : "Save Changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Report Modal */}
+      <Dialog open={showReportDialog} onOpenChange={setShowReportDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Equb Cycle Report — {group.name}</DialogTitle>
+            <DialogDescription>Real-time ledger summary for this group.</DialogDescription>
+          </DialogHeader>
+          {reportData && (
+            <div className="space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-xs text-slate-500">Total Collected</p>
+                  <p className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">
+                    {formatBirr(reportData.total_collected || 0)}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-xs text-slate-500">Total Paid Out</p>
+                  <p className="text-lg font-bold text-[#1E3A8A] tabular-nums mt-0.5">
+                    {formatBirr(reportData.total_paid_out || 0)}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-xs text-slate-500">Completed Payments</p>
+                  <p className="text-lg font-bold text-slate-900 tabular-nums mt-0.5">
+                    {reportData.completed_payments || 0}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-xs text-slate-500">Pending Payments</p>
+                  <p className="text-lg font-bold text-amber-700 tabular-nums mt-0.5">
+                    {reportData.pending_payments || 0}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setShowReportDialog(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reusable Confirmation AlertDialog */}
+      <AlertDialog open={Boolean(confirmState)} onOpenChange={(open) => !open && setConfirmState(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmState?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{confirmState?.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={
+                confirmState?.destructive
+                  ? "bg-red-600 hover:bg-red-700 text-white"
+                  : "bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white"
+              }
+              onClick={async () => {
+                const action = confirmState?.onConfirm;
+                setConfirmState(null);
+                if (action) await action();
+              }}
+            >
+              {confirmState?.confirmLabel || "Confirm"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
-
-

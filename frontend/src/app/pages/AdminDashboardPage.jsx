@@ -1,610 +1,304 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
-
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-
-import { 
-
-  Card, 
-
-  CardContent, 
-
-  CardDescription, 
-
-  CardHeader, 
-
-  CardTitle 
-
-} from '../components/ui/card';
-
+import { Skeleton } from '../components/ui/skeleton';
 import { Button } from '../components/ui/button';
-
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
-
-import { 
-
-  Users, 
-
-  UsersRound, 
-
-  CreditCard, 
-
-  BarChart3, 
-
+import { BrandMark } from '../components/BrandMark';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import {
+  Users,
+  UsersRound,
+  CreditCard,
+  BarChart3,
   FileText,
-
   Shield,
-
   LogOut,
-
-  Home
-
+  Trophy,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
-
 import { useAuth } from '../providers/AuthProvider';
-
+import { useI18n } from '../providers/I18nProvider';
 import { apiRequest } from '../lib/api';
-
-
-
-// Lazy load admin components for optimal performance
+import { formatBirr } from '../lib/format';
 
 const AdminOverview = lazy(() => import('../components/admin/AdminOverview'));
-
 const AdminUsersTab = lazy(() => import('../components/admin/AdminUsersTab'));
-
 const AdminGroupsTab = lazy(() => import('../components/admin/AdminGroupsTab'));
-
 const AdminPaymentsTab = lazy(() => import('../components/admin/AdminPaymentsTab'));
-
 const AdminAuditTab = lazy(() => import('../components/admin/AdminAuditTab'));
 
-
-
-// Loading component for admin sections
-
 const AdminSectionLoader = () => (
-
-  <div className="flex items-center justify-center py-20">
-
-    <div className="flex flex-col items-center gap-4">
-
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-
-      <p className="text-gray-600">Loading admin data...</p>
-
-    </div>
-
+  <div className="space-y-4 py-6">
+    <Skeleton className="h-10 w-full rounded-xl" />
+    <Skeleton className="h-64 w-full rounded-xl" />
   </div>
-
 );
 
-
-
 const AdminDashboardPage = () => {
-
   const navigate = useNavigate();
-
   const { user, logout, token } = useAuth();
-
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState('overview');
-
+  const [analytics, setAnalytics] = useState(null);
   const [stats, setStats] = useState({
-
     totalUsers: 0,
-
     activeUsers: 0,
-
+    adminUsers: 0,
     totalGroups: 0,
-
     activeGroups: 0,
-
+    openGroups: 0,
     totalPayments: 0,
-
+    completedPayments: 0,
     pendingPayments: 0,
-
-    totalRevenue: 0
-
+    totalProcessedAmount: 0,
+    totalPaidOut: 0,
+    paidPayouts: 0,
+    scheduledPayouts: 0,
   });
-
+  const [recentActivity, setRecentActivity] = useState([]);
   const [loading, setLoading] = useState(true);
-
   const [error, setError] = useState('');
 
-
-
-  useEffect(() => {
-
-    fetchDashboardStats();
-
-  }, [user, navigate]);
-
-
-
-  const fetchDashboardStats = async () => {
+  const fetchDashboardStats = useCallback(async ({ skipCache = false, signal } = {}) => {
     try {
       setLoading(true);
       setError('');
-      const response = await apiRequest('/api/admin/analytics', { 
+      const response = await apiRequest('/api/admin/analytics', {
         token: token || undefined,
-        skipCache: true 
+        skipCache,
+        signal,
       });
 
       if (response.success) {
         const data = response.data;
+        setAnalytics(data);
+        setRecentActivity(data.recent_activity || []);
         setStats({
-          totalUsers: data.user_stats?.total_users || 0,
-          activeUsers: data.user_stats?.active_users || 0,
-          totalGroups: data.group_stats?.total_groups || 0,
-          activeGroups: data.group_stats?.active_groups || 0,
-          totalPayments: data.payment_stats?.total_payments || 0,
-          pendingPayments: data.payment_stats?.pending_payments || 0,
-          totalRevenue: data.group_stats?.total_contribution_value || 0
+          totalUsers: Number(data.user_stats?.total_users || 0),
+          activeUsers: Number(data.user_stats?.active_users || 0),
+          adminUsers: Number(data.user_stats?.admin_users || 0),
+          totalGroups: Number(data.group_stats?.total_groups || 0),
+          activeGroups: Number(data.group_stats?.active_groups || 0),
+          openGroups: Number(data.group_stats?.open_groups || 0),
+          totalPayments: Number(data.payment_stats?.total_payments || 0),
+          completedPayments: Number(data.payment_stats?.completed_payments || 0),
+          pendingPayments: Number(data.payment_stats?.pending_payments || 0),
+          totalProcessedAmount: Number(data.payment_stats?.total_processed_amount || 0),
+          totalPaidOut: Number(data.payout_stats?.total_paid_out || 0),
+          paidPayouts: Number(data.payout_stats?.paid_payouts || 0),
+          scheduledPayouts: Number(data.payout_stats?.scheduled_payouts || 0),
         });
       } else {
         setError(response.message || 'Failed to load dashboard statistics');
       }
     } catch (err) {
-      setError(`Failed to load dashboard statistics: ${err.message}`);
+      if (err?.name !== 'AbortError') {
+        setError(`Failed to load dashboard statistics: ${err.message}`);
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
-
-
-
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchDashboardStats({ signal: controller.signal });
+    return () => controller.abort();
+  }, [fetchDashboardStats]);
 
   const handleLogout = () => {
-
     logout();
-
     navigate('/');
-
   };
-
-
-
-  const handleNavigate = (path) => {
-
-    navigate(path);
-
-  };
-
-
-
-  if (loading) {
-
-    return (
-
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-
-        <div className="text-center">
-
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-
-          <p className="mt-4 text-gray-600">Loading admin dashboard...</p>
-
-        </div>
-
-      </div>
-
-    );
-
-  }
-
-
 
   return (
-
-    <div className="min-h-screen bg-gray-50">
-
-      {/* Header */}
-
-      <header className="bg-white shadow">
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center py-4 gap-4">
-
-            <div className="flex items-center space-x-4 w-full sm:w-auto">
-
-              <Button
-
-                variant="ghost"
-
-                size="icon"
-
-                onClick={() => handleNavigate('/')}
-
-                className="hover:bg-gray-100"
-
-              >
-
-                <Home className="h-5 w-5" />
-
-              </Button>
-
-              <div>
-
-                <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Admin Dashboard</h1>
-
-                <p className="text-sm text-gray-500 hidden sm:block">Full platform administration</p>
-
-              </div>
-
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <Link to="/" className="flex items-center gap-2 shrink-0">
+              <BrandMark className="w-8 h-8" />
+              <span className="font-semibold text-slate-900 hidden sm:inline">{t('common.brand')}</span>
+            </Link>
+            <span className="text-slate-300 hidden sm:inline">/</span>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-sm sm:text-lg font-bold text-slate-900 truncate">
+                {t('admin.consoleTitle')}
+              </h1>
             </div>
-
-
-
-            <div className="flex items-center justify-between sm:justify-end space-x-2 sm:space-x-4 w-full sm:w-auto">
-
-              <div className="flex items-center space-x-2">
-
-                <Shield className="h-5 w-5 text-green-600" />
-
-                <div className="hidden sm:block">
-
-                  <div>
-
-                    <span className="text-sm font-medium text-gray-700">
-
-                      {user?.full_name || 'Admin'}
-
-                    </span>
-
-                    {user?.email && (
-
-                      <span className="text-xs text-gray-500 ml-2">
-
-                        {user.email}
-
-                      </span>
-
-                    )}
-
-                  </div>
-
-                  {user?.phone && (
-
-                    <span className="text-xs text-gray-500 ml-2">
-
-                      {user.phone}
-
-                    </span>
-
-                  )}
-
-                </div>
-
-                <div className="sm:hidden">
-
-                  <span className="text-sm font-medium text-gray-700">
-
-                    {user?.full_name || 'Admin'}
-
-                  </span>
-
-                </div>
-
-              </div>
-
-              <Button
-
-                variant="outline"
-
-                size="sm"
-
-                onClick={handleLogout}
-
-                className="flex items-center space-x-2"
-
-              >
-
-                <LogOut className="h-4 w-4" />
-
-                <span className="hidden sm:inline">Logout</span>
-
-              </Button>
-
-            </div>
-
           </div>
 
-        </div>
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <LanguageSwitcher />
+            <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200">
+              <Shield className="h-4 w-4 text-emerald-600" />
+              <span className="text-xs font-semibold text-slate-800">{user?.full_name || 'Admin'}</span>
+              {user?.email && <span className="text-xs text-slate-500">({user.email})</span>}
+            </div>
 
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              className="border-slate-200 text-slate-700 h-9 px-2.5 sm:px-3"
+              aria-label={t('common.logout')}
+            >
+              <LogOut className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">{t('common.logout')}</span>
+            </Button>
+          </div>
+        </div>
       </header>
 
-
-
-      {/* Main Content */}
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         {error && (
-
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
-
-            <p className="text-red-700">{error}</p>
-
+          <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-sm text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fetchDashboardStats({ skipCache: true })}
+              className="border-red-200 text-red-700 shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+              {t('common.retry')}
+            </Button>
           </div>
-
         )}
 
-
-
-        {/* Stats Overview */}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-
-          <Card>
-
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-
-              <CardTitle className="text-sm font-medium">Total Users</CardTitle>
-
-              <Users className="h-4 w-4 text-muted-foreground" />
-
-            </CardHeader>
-
-            <CardContent>
-
-              <div className="text-2xl font-bold">{stats.totalUsers}</div>
-
-              <p className="text-xs text-muted-foreground">
-
-                {stats.activeUsers} active users
-
-              </p>
-
-            </CardContent>
-
-          </Card>
-
-
-
-          <Card>
-
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-
-              <CardTitle className="text-sm font-medium">Total Groups</CardTitle>
-
-              <UsersRound className="h-4 w-4 text-muted-foreground" />
-
-            </CardHeader>
-
-            <CardContent>
-
-              <div className="text-2xl font-bold">{stats.totalGroups}</div>
-
-              <p className="text-xs text-muted-foreground">
-
-                {stats.activeGroups} active groups
-
-              </p>
-
-            </CardContent>
-
-          </Card>
-
-
-
-          <Card>
-
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-
-              <CardTitle className="text-sm font-medium">Total Payments</CardTitle>
-
-              <CreditCard className="h-4 w-4 text-muted-foreground" />
-
-            </CardHeader>
-
-            <CardContent>
-
-              <div className="text-2xl font-bold">{stats.totalPayments}</div>
-
-              <p className="text-xs text-muted-foreground">
-
-                {stats.pendingPayments} pending
-
-              </p>
-
-            </CardContent>
-
-          </Card>
-
-
-
-          <Card>
-
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-
-              <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-
-              <BarChart3 className="h-4 w-4 text-muted-foreground" />
-
-            </CardHeader>
-
-            <CardContent>
-
-              <div className="text-2xl font-bold">${stats.totalRevenue.toLocaleString()}</div>
-
-              <p className="text-xs text-muted-foreground">
-
-                Total contribution value
-
-              </p>
-
-            </CardContent>
-
-          </Card>
-
-        </div>
-
-
+        {/* Single Authoritative KPI Ledger Strip */}
+        {loading ? (
+          <Skeleton className="h-24 w-full rounded-xl" />
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 rounded-xl border border-slate-200 overflow-hidden">
+            {[
+              {
+                label: t('admin.kpis.totalUsers'),
+                value: stats.totalUsers,
+                sub: t('admin.kpis.usersSub', { active: stats.activeUsers, admins: stats.adminUsers }),
+                icon: Users,
+                tint: 'text-[#1E3A8A]',
+              },
+              {
+                label: t('admin.kpis.equbGroups'),
+                value: stats.totalGroups,
+                sub: t('admin.kpis.groupsSub', { active: stats.activeGroups, open: stats.openGroups }),
+                icon: UsersRound,
+                tint: 'text-indigo-700',
+              },
+              {
+                label: t('admin.kpis.processedVolume'),
+                value: formatBirr(stats.totalProcessedAmount),
+                sub: t('admin.kpis.volumeSub', { completed: stats.completedPayments, pending: stats.pendingPayments }),
+                icon: CreditCard,
+                tint: 'text-emerald-700',
+              },
+              {
+                label: t('admin.kpis.disbursedPayouts'),
+                value: formatBirr(stats.totalPaidOut),
+                sub: t('admin.kpis.payoutsSub', { paid: stats.paidPayouts, scheduled: stats.scheduledPayouts }),
+                icon: Trophy,
+                tint: 'text-amber-700',
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div key={item.label} className="bg-white p-3.5 sm:p-5 flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-[11px] sm:text-xs font-medium text-slate-500 uppercase tracking-wide truncate">
+                      {item.label}
+                    </p>
+                    <p className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight tabular-nums truncate">
+                      {item.value}
+                    </p>
+                    <p className="text-[11px] sm:text-xs text-slate-500 truncate">{item.sub}</p>
+                  </div>
+                  <Icon className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 mt-0.5 ${item.tint}`} />
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Navigation Tabs */}
-
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-
-          <TabsList className="grid grid-cols-5 w-full lg:grid-cols-5 md:grid-cols-3 sm:grid-cols-2 overflow-x-auto">
-
-            <TabsTrigger value="overview" className="flex items-center space-x-2 whitespace-nowrap">
-
-              <BarChart3 className="h-4 w-4" />
-
-              <span>Overview</span>
-
-            </TabsTrigger>
-
-            <TabsTrigger value="users" className="flex items-center space-x-2 whitespace-nowrap">
-
-              <Users className="h-4 w-4" />
-
-              <span>Users</span>
-
-            </TabsTrigger>
-
-            <TabsTrigger value="groups" className="flex items-center space-x-2 whitespace-nowrap">
-
-              <UsersRound className="h-4 w-4" />
-
-              <span>Groups</span>
-
-            </TabsTrigger>
-
-            <TabsTrigger value="payments" className="flex items-center space-x-2 whitespace-nowrap">
-
-              <CreditCard className="h-4 w-4" />
-
-              <span>Payments</span>
-
-            </TabsTrigger>
-
-            <TabsTrigger value="audit" className="flex items-center space-x-2 whitespace-nowrap">
-
-              <FileText className="h-4 w-4" />
-
-              <span>Audit Logs</span>
-
-            </TabsTrigger>
-
-          </TabsList>
-
-
-
-          {/* Overview Tab */}
-
-          <TabsContent value="overview" className="space-y-4">
-
-            <Suspense fallback={<AdminSectionLoader />}>
-
-              <AdminOverview stats={stats} setActiveTab={setActiveTab} />
-
-            </Suspense>
-
-          </TabsContent>
-
-
-
-          {/* Users Tab */}
-
-          <TabsContent value="users">
-
-            <Suspense fallback={<AdminSectionLoader />}>
-
-              <AdminUsersTab />
-
-            </Suspense>
-
-          </TabsContent>
-
-
-
-          {/* Groups Tab */}
-
-          <TabsContent value="groups">
-
-            <Suspense fallback={<AdminSectionLoader />}>
-
-              <AdminGroupsTab />
-
-            </Suspense>
-
-          </TabsContent>
-
-
-
-          {/* Payments Tab */}
-
-          <TabsContent value="payments">
-
-            <Suspense fallback={<AdminSectionLoader />}>
-
-              <AdminPaymentsTab />
-
-            </Suspense>
-
-          </TabsContent>
-
-
-
-          {/* Audit Logs Tab */}
-
-          <TabsContent value="audit">
-
-            <Suspense fallback={<AdminSectionLoader />}>
-
-              <AdminAuditTab />
-
-            </Suspense>
-
-          </TabsContent>
-
-        </Tabs>
-
-      </main>
-
-
-
-      {/* Footer */}
-
-      <footer className="bg-white border-t mt-8">
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-
-          <div className="flex justify-between items-center">
-
-            <div className="flex items-center gap-2">
-              <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer">
-                <div className="w-8 h-8 bg-[#1E3A8A] rounded-lg flex items-center justify-center">
-                  <span className="text-white font-bold">E</span>
-                </div>
-                <span className="text-[#1E3A8A] font-semibold">Digital Equb</span>
-              </Link>
-              <span className="text-sm text-gray-500">- Admin Dashboard</span>
-            </div>
-
-            <div className="flex items-center space-x-2">
-
-              <Shield className="h-4 w-4 text-green-600" />
-
-              <span className="text-sm text-gray-500">Administrator Access</span>
-
-            </div>
-
+          <div className="overflow-x-auto pb-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+            <TabsList className="inline-flex w-max min-w-full sm:w-auto sm:min-w-0 flex-nowrap h-auto gap-1 p-1">
+              <TabsTrigger value="overview" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+                <BarChart3 className="h-4 w-4 shrink-0" />
+                <span>{t('admin.tabs.overview')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="users" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+                <Users className="h-4 w-4 shrink-0" />
+                <span>{t('admin.tabs.users')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="groups" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+                <UsersRound className="h-4 w-4 shrink-0" />
+                <span>{t('admin.tabs.groups')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="payments" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+                <CreditCard className="h-4 w-4 shrink-0" />
+                <span>{t('admin.tabs.payments')}</span>
+              </TabsTrigger>
+              <TabsTrigger value="audit" className="gap-1.5 text-xs sm:text-sm py-2 px-3">
+                <FileText className="h-4 w-4 shrink-0" />
+                <span>{t('admin.tabs.audit')}</span>
+              </TabsTrigger>
+            </TabsList>
           </div>
 
+          <TabsContent value="overview">
+            <Suspense fallback={<AdminSectionLoader />}>
+              <AdminOverview
+                stats={stats}
+                analytics={analytics}
+                recentActivity={recentActivity}
+                setActiveTab={setActiveTab}
+              />
+            </Suspense>
+          </TabsContent>
+
+          <TabsContent value="users">
+            <Suspense fallback={<AdminSectionLoader />}>
+              <AdminUsersTab />
+            </Suspense>
+          </TabsContent>
+
+          <TabsContent value="groups">
+            <Suspense fallback={<AdminSectionLoader />}>
+              <AdminGroupsTab />
+            </Suspense>
+          </TabsContent>
+
+          <TabsContent value="payments">
+            <Suspense fallback={<AdminSectionLoader />}>
+              <AdminPaymentsTab />
+            </Suspense>
+          </TabsContent>
+
+          <TabsContent value="audit">
+            <Suspense fallback={<AdminSectionLoader />}>
+              <AdminAuditTab />
+            </Suspense>
+          </TabsContent>
+        </Tabs>
+      </main>
+
+      <footer className="bg-white border-t border-slate-200 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500">
+          <span>{t('admin.footerTitle')}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Shield className="h-3.5 w-3.5 text-emerald-600" />
+            {t('admin.rbacEnabled')}
+          </span>
         </div>
-
       </footer>
-
     </div>
-
   );
-
 };
 
-
-
 export default AdminDashboardPage;
-

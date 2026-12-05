@@ -8,51 +8,40 @@ const rateLimitStore = new Map();
  * Limits to 100 requests per 15 minutes per user
  */
 const adminRateLimit = (req, res, next) => {
-  // Only apply rate limiting to admin endpoints
-  if (!req.path.startsWith('/api/admin')) {
+  // Mounted on /api/admin; check originalUrl so sub-paths are covered
+  if (!req.originalUrl.startsWith('/api/admin')) {
     return next();
   }
-  
-  // Only apply to authenticated users
-  if (!req.user || !req.user.id) {
-    return next();
-  }
-  
-  const userId = req.user.id;
+
+  const key = req.user?.id ? `user:${req.user.id}` : `ip:${req.ip || 'unknown'}`;
   const now = Date.now();
   const windowMs = 15 * 60 * 1000; // 15 minutes
-  const maxRequests = 100;
-  
-  // Get or create rate limit entry for user
-  let userLimit = rateLimitStore.get(userId);
-  
+  const maxRequests = 200;
+
+  let userLimit = rateLimitStore.get(key);
+
   if (!userLimit) {
     userLimit = {
       count: 0,
       resetTime: now + windowMs,
       firstRequestTime: now
     };
-    rateLimitStore.set(userId, userLimit);
+    rateLimitStore.set(key, userLimit);
   }
-  
-  // Check if window has expired
+
   if (now > userLimit.resetTime) {
-    // Reset the window
     userLimit.count = 0;
     userLimit.resetTime = now + windowMs;
     userLimit.firstRequestTime = now;
   }
-  
-  // Check if limit exceeded
+
   if (userLimit.count >= maxRequests) {
-    // Log violation to audit log if user is admin
-    if (req.user.isAdmin) {
+    if (req.user?.isAdmin) {
       logRateLimitViolation(req);
     }
-    
-    // Calculate retry time
+
     const retryAfter = Math.ceil((userLimit.resetTime - now) / 1000);
-    
+
     return res.status(429).json({
       success: false,
       message: `Rate limit exceeded. Please try again in ${retryAfter} seconds.`,
@@ -61,15 +50,13 @@ const adminRateLimit = (req, res, next) => {
       window: '15 minutes'
     });
   }
-  
-  // Increment count
+
   userLimit.count++;
-  
-  // Add rate limit headers to response
+
   res.setHeader('X-RateLimit-Limit', maxRequests);
   res.setHeader('X-RateLimit-Remaining', maxRequests - userLimit.count);
   res.setHeader('X-RateLimit-Reset', Math.ceil(userLimit.resetTime / 1000));
-  
+
   next();
 };
 
@@ -85,8 +72,8 @@ const logRateLimitViolation = async (req) => {
     
     await pool.execute(`
       INSERT INTO admin_actions 
-      (admin_user_id, action_type, target_type, details, ip_address)
-      VALUES (?, ?, ?, ?, ?)
+      (admin_user_id, action_type, target_type, details, ip_address, created_at)
+      VALUES (?, ?, ?, ?, ?, NOW())
     `, [
       req.user.id,
       'rate_limit_violation',

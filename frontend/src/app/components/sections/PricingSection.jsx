@@ -1,134 +1,97 @@
 import { Link } from "react-router-dom";
+import { Check } from "lucide-react";
 import { Button } from "../ui/button";
+import { useI18n } from "../../providers/I18nProvider";
 
 function PricingSection() {
-  const plans = [
-    {
-      name: "Basic",
-      price: "Free",
-      description: "Perfect for small groups getting started",
-      features: [
-        "Up to 5 members per group",
-        "Basic group management",
-        "Manual winner selection",
-        "Email notifications"
-      ],
-      highlighted: false
-    },
-    {
-      name: "Premium",
-      price: "$9.99",
-      period: "/month",
-      description: "Ideal for growing communities",
-      features: [
-        "Up to 20 members per group",
-        "Automated contributions",
-        "Random winner selection",
-        "Advanced analytics",
-        "Priority support"
-      ],
-      highlighted: true
-    },
-    {
-      name: "Enterprise",
-      price: "Custom",
-      description: "For large organizations and businesses",
-      features: [
-        "Unlimited members",
-        "Custom branding",
-        "API access",
-        "Dedicated support",
-        "Advanced security features"
-      ],
-      highlighted: false
-    }
+  const { t } = useI18n();
+  const rawPlans = t("pricing.plans") || [];
+  const planConfigs = [
+    { ctaTo: "/signup", highlighted: false },
+    { ctaTo: "/signup", highlighted: true },
+    { ctaTo: "/contact", highlighted: false },
   ];
 
   return (
-    <section id="pricing" className="py-20 bg-gray-50">
+    <section id="pricing" className="py-16 lg:py-24 bg-[#F8FAFC] border-b border-slate-200/70">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
-            Simple, Transparent Pricing
-          </h2>
-          <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            Choose the plan that works best for your savings group. Start free and upgrade as you grow.
+        <div className="max-w-2xl mb-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1E3A8A] mb-2">
+            {t("pricing.eyebrow")}
           </p>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+            {t("pricing.title")}
+          </h2>
+          <p className="mt-3 text-base sm:text-lg text-slate-600">{t("pricing.subtitle")}</p>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-8">
-          {plans.map((plan, index) => (
-            <div
-              key={index}
-              className={`relative rounded-2xl p-8 ${
-                plan.highlighted
-                  ? "bg-blue-600 text-white shadow-2xl scale-105"
-                  : "bg-white border border-gray-200 shadow-lg"
-              }`}
-            >
-              {plan.highlighted && (
-                <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                  <span className="bg-yellow-400 text-blue-900 px-4 py-1 rounded-full text-sm font-semibold">
-                    Most Popular
-                  </span>
-                </div>
-              )}
+        <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 border border-slate-200 rounded-2xl overflow-hidden bg-white">
+          {rawPlans.map((plan, idx) => {
+            const cfg = planConfigs[idx] || planConfigs[0];
+            return (
+              <div
+                key={plan.name}
+                className={`flex flex-col justify-between p-6 sm:p-8 ${
+                  cfg.highlighted ? "bg-[#0F172A] text-white" : "bg-white text-slate-900"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <h3 className={`text-lg font-semibold ${cfg.highlighted ? "text-white" : "text-slate-900"}`}>
+                      {plan.name}
+                    </h3>
+                    {plan.badge && (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 shrink-0">
+                        {plan.badge}
+                      </span>
+                    )}
+                  </div>
 
-              <div className="text-center mb-8">
-                <h3 className={`text-2xl font-bold mb-2 ${plan.highlighted ? "text-white" : "text-gray-900"}`}>
-                  {plan.name}
-                </h3>
-                <div className="mb-4">
-                  <span className={`text-4xl font-bold ${plan.highlighted ? "text-white" : "text-gray-900"}`}>
-                    {plan.price}
-                  </span>
-                  {plan.period && (
-                    <span className={`text-lg ${plan.highlighted ? "text-blue-100" : "text-gray-600"}`}>
-                      {plan.period}
+                  <div className="flex items-baseline gap-1.5 mb-3">
+                    <span className={`text-3xl font-bold tracking-tight tabular-nums ${cfg.highlighted ? "text-white" : "text-slate-900"}`}>
+                      {plan.price}
                     </span>
-                  )}
+                    {plan.period && (
+                      <span className={`text-sm ${cfg.highlighted ? "text-slate-300" : "text-slate-600"}`}>
+                        {plan.period}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className={`text-sm mb-6 leading-relaxed ${cfg.highlighted ? "text-slate-300" : "text-slate-600"}`}>
+                    {plan.description}
+                  </p>
+
+                  <ul className="space-y-3 mb-8 pt-6 border-t border-current/10">
+                    {(plan.features || []).map((feature) => (
+                      <li key={feature} className="flex items-start gap-2.5 text-sm">
+                        <Check
+                          className={`w-4 h-4 mt-0.5 shrink-0 ${
+                            cfg.highlighted ? "text-emerald-400" : "text-emerald-600"
+                          }`}
+                        />
+                        <span className={cfg.highlighted ? "text-slate-200" : "text-slate-700"}>
+                          {feature}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <p className={`${plan.highlighted ? "text-blue-100" : "text-gray-600"}`}>
-                  {plan.description}
-                </p>
+
+                <Link to={cfg.ctaTo} className="block">
+                  <Button
+                    className={`w-full h-11 font-medium ${
+                      cfg.highlighted
+                        ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold"
+                        : "bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white"
+                    }`}
+                  >
+                    {plan.ctaLabel}
+                  </Button>
+                </Link>
               </div>
-
-              <ul className="space-y-4 mb-8">
-                {plan.features.map((feature, featureIndex) => (
-                  <li key={featureIndex} className="flex items-start">
-                    <span className="text-green-400 mr-2 mt-1">✓</span>
-                    <span className={plan.highlighted ? "text-white" : "text-gray-700"}>
-                      {feature}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
-              {plan.name === "Basic" ? (
-              <Link to="/login">
-              <Button
-                className={`w-full py-3 ${
-                  plan.highlighted
-                    ? "bg-white text-blue-600 hover:bg-gray-100"
-                    : "bg-blue-600 text-white hover:bg-blue-700"
-                }`}
-              >
-                Get Started
-              </Button>
-            </Link>
-            ) : (
-              <Button
-                className={`w-full py-3 ${
-                  plan.highlighted
-                    ? "bg-white text-blue-600 hover:bg-gray-100"
-                    : "bg-blue-600 text-white hover:bg-blue-700"
-                }`}
-              >
-                Get Started
-              </Button>
-            )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

@@ -235,15 +235,69 @@ async function ensureAdminUser() {
   console.log('✅ Admin role assigned to:', adminEmail);
 }
 
+async function ensurePerformanceIndexes() {
+  const indexSpecs = [
+    ['group_members', 'idx_group_members_composite', '(user_id, group_id, role)'],
+    ['equb_groups', 'idx_groups_status_created', '(status, created_at)'],
+    ['payments', 'idx_payments_group_round_payer', '(group_id, round_id, payer_id)'],
+    ['payments', 'idx_payments_group_round_status', '(group_id, round_number, status)'],
+    ['payments', 'idx_payments_payer_status_due', '(payer_id, status, due_date)'],
+    ['users', 'idx_users_email_active', '(email, is_active)'],
+  ];
+
+  // Fetch existing tables and indexes in 2 queries total instead of 12 sequential checks
+  const [tableRows] = await pool.execute(
+    'SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE()'
+  );
+  const existingTables = new Set(tableRows.map((r) => r.TABLE_NAME));
+
+  const [indexRows] = await pool.execute(
+    'SELECT TABLE_NAME, INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE()'
+  );
+  const existingIndexes = new Set(indexRows.map((r) => `${r.TABLE_NAME}:${r.INDEX_NAME}`));
+
+  for (const [tableName, indexName, columns] of indexSpecs) {
+    if (!existingTables.has(tableName) || existingIndexes.has(`${tableName}:${indexName}`)) {
+      continue;
+    }
+    try {
+      await pool.execute(`CREATE INDEX ${indexName} ON ${tableName} ${columns}`);
+      console.log(`Added index ${indexName} on ${tableName}`);
+    } catch (error) {
+      if (error.code !== 'ER_DUP_KEYNAME') {
+        console.warn(`Index creation skipped for ${indexName}:`, error.message);
+      }
+    }
+  }
+}
+
+async function ensureAvatarColumnCapacity() {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'avatar_url'
+       LIMIT 1`
+    );
+    if (rows.length > 0 && String(rows[0].DATA_TYPE || '').toLowerCase() === 'varchar') {
+      console.log('Expanding users.avatar_url to MEDIUMTEXT for resized profile avatars...');
+      await pool.execute('ALTER TABLE users MODIFY COLUMN avatar_url MEDIUMTEXT NULL');
+    }
+  } catch (err) {
+    console.warn('Avatar column check skipped:', err.message);
+  }
+}
+
 async function autoMigrate() {
   try {
     console.log('Running automatic database migrations...');
 
     await ensureGoogleAuthColumns();
+    await ensureAvatarColumnCapacity();
     await ensureRbacTables();
     await ensureGroupMemberPaymentColumn();
     await ensurePaymentTableEnumModification();
     await ensureAdminUser();
+    await ensurePerformanceIndexes();
 
     console.log('Automatic database migrations completed');
     

@@ -3,6 +3,15 @@ const router = express.Router();
 const nodemailer = require('nodemailer');
 const { pool } = require('../config/db');
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // Configure Nodemailer transporter
 const transporter = nodemailer.createTransport({
   service: 'gmail',
@@ -34,45 +43,38 @@ router.post('/', async (req, res, next) => {
   try {
     // 1. Store in Database
     const [result] = await pool.execute(
-      'INSERT INTO contact_messages (name, email, message) VALUES (?, ?, ?)',
+      'INSERT INTO contact_messages (name, email, message, created_at) VALUES (?, ?, ?, NOW())',
       [name || 'Anonymous', email, message]
     );
 
-    // 2. Send Email via Gmail SMTP
-    const mailOptions = {
-      from: process.env.EMAIL_USER,
-      to: process.env.ADMIN_EMAIL,
-      subject: `New Contact Inquiry from ${name || 'Anonymous'}`,
-      html: `
-        <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
-          <h2 style="color: #1E3A8A;">New Contact Message</h2>
-          <p><strong>Name:</strong> ${name || 'Anonymous'}</p>
-          <p><strong>Email:</strong> ${email}</p>
-          <hr />
-          <p><strong>Message:</strong></p>
-          <p style="background: #f9f9f9; padding: 15px; border-left: 4px solid #1E3A8A;">${message}</p>
-        </div>
-      `,
-    };
+    const safeName = escapeHtml(name || 'Anonymous');
+    const safeEmail = escapeHtml(email);
+    const safeMessage = escapeHtml(message).replace(/\r?\n/g, '<br />');
 
-    // Send Email via Gmail SMTP
-    try {
-      await transporter.sendMail(mailOptions);
-      console.log('Contact email sent successfully to:', process.env.ADMIN_EMAIL);
-    } catch (emailError) {
-      console.error('Nodemailer Error:', emailError.message);
-      console.error('Email configuration check:');
-      console.error('EMAIL_USER:', process.env.EMAIL_USER);
-      console.error('ADMIN_EMAIL:', process.env.ADMIN_EMAIL);
-      
-      // Still return success since message was stored in database
-      res.status(201).json({
-        success: true,
-        message: 'Your message has been received! (Email delivery failed, but message stored)',
-        id: result.insertId,
-        warning: 'Email delivery failed. Please contact support directly.'
+    // 2. Dispatch email asynchronously so HTTP response does not block on SMTP latency
+    if (process.env.EMAIL_USER && process.env.EMAIL_PASS && process.env.ADMIN_EMAIL) {
+      const mailOptions = {
+        from: process.env.EMAIL_USER,
+        to: process.env.ADMIN_EMAIL,
+        replyTo: email,
+        subject: `New Contact Inquiry from ${name || 'Anonymous'}`,
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 20px; color: #333;">
+            <h2 style="color: #1E3A8A;">New Contact Message</h2>
+            <p><strong>Name:</strong> ${safeName}</p>
+            <p><strong>Email:</strong> ${safeEmail}</p>
+            <hr />
+            <p><strong>Message:</strong></p>
+            <p style="background: #f9f9f9; padding: 15px; border-left: 4px solid #1E3A8A;">${safeMessage}</p>
+          </div>
+        `,
+      };
+
+      setImmediate(() => {
+        transporter.sendMail(mailOptions).catch((emailError) => {
+          console.error('Contact notification email failed:', emailError.message);
+        });
       });
-      return;
     }
 
     res.status(201).json({

@@ -7,14 +7,10 @@ const { auditLog, simpleAudit, getAuditLogs } = require('../middleware/audit');
 const { adminRateLimit } = require('../middleware/rateLimit');
 const bcrypt = require('bcryptjs');
 
-// Apply rate limiting to all admin routes
-router.use(adminRateLimit);
-
-// Apply authentication to all admin routes
+// Apply authentication and admin role requirement before user-keyed rate limiting
 router.use(authenticate);
-
-// Apply admin role requirement to all admin routes
 router.use(requireAdmin);
+router.use(adminRateLimit);
 
 async function verifyAdminAction(req, res) {
   const [adminRows] = await pool.execute(
@@ -84,9 +80,43 @@ router.get('/users',
   requirePermission('users.view'),
   async (req, res) => {
     try {
-      const { page = 1, limit = 20, search, email, is_active } = req.query;
-      const offset = (page - 1) * limit;
+      const { page = 1, limit = 20, search, email, is_active, status } = req.query;
+      const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+      const safePage = Math.max(parseInt(page, 10) || 1, 1);
+      const offset = (safePage - 1) * safeLimit;
       
+      let whereClause = 'WHERE 1=1';
+      const params = [];
+      const countParams = [];
+
+      if (search) {
+        whereClause += ' AND (u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)';
+        const searchTerm = `%${search}%`;
+        params.push(searchTerm, searchTerm, searchTerm);
+        countParams.push(searchTerm, searchTerm, searchTerm);
+      }
+      
+      if (email) {
+        whereClause += ' AND u.email = ?';
+        params.push(email);
+        countParams.push(email);
+      }
+      
+      if (is_active !== undefined) {
+        whereClause += ' AND u.is_active = ?';
+        const activeVal = is_active === 'true' || is_active === '1' ? 1 : 0;
+        params.push(activeVal);
+        countParams.push(activeVal);
+      } else if (status === 'active' || status === 'inactive') {
+        whereClause += ' AND u.is_active = ?';
+        const activeVal = status === 'active' ? 1 : 0;
+        params.push(activeVal);
+        countParams.push(activeVal);
+      }
+
+      // OPTIMIZATION: Direct COUNT query — avoid slow subquery wrapping
+      const countQuery = `SELECT COUNT(DISTINCT u.id) as total FROM users u ${whereClause}`;
+
       let query = `
         SELECT 
           u.id, u.full_name, u.email, u.phone, u.avatar_url, u.bio,
@@ -98,43 +128,26 @@ router.get('/users',
         LEFT JOIN roles r ON ur.role_id = r.id
         LEFT JOIN group_members gm ON u.id = gm.user_id
         LEFT JOIN equb_groups g ON gm.group_id = g.id
-        WHERE 1=1
+        ${whereClause}
+        GROUP BY u.id, u.full_name, u.email, u.phone, u.avatar_url, u.bio, u.is_active, u.created_at, u.updated_at
+        ORDER BY u.created_at DESC
+        LIMIT ${safeLimit} OFFSET ${offset}
       `;
       
-      const params = [];
-      
-      if (search) {
-        query += ' AND (u.full_name LIKE ? OR u.email LIKE ?)';
-        const searchTerm = `%${search}%`;
-        params.push(searchTerm, searchTerm);
-      }
-      
-      if (email) {
-        query += ' AND u.email = ?';
-        params.push(email);
-      }
-      
-      if (is_active !== undefined) {
-        query += ' AND u.is_active = ?';
-        params.push(is_active === 'true' ? 1 : 0);
-      }
-      query += ' GROUP BY u.id, u.full_name, u.email, u.phone, u.avatar_url, u.bio, u.is_active, u.created_at, u.updated_at';
-      
-      // Get total count
-      const countQuery = `SELECT COUNT(*) as total FROM (${query}) as filtered`;
-      const [countRows] = await pool.execute(countQuery, params);
+      const [[countRows], [rows]] = await Promise.all([
+        pool.execute(countQuery, countParams),
+        pool.execute(query, params),
+      ]);
+
       const total = countRows[0].total;
-      
-      // Add ordering and pagination
-      query += ' ORDER BY u.created_at DESC LIMIT ' + parseInt(limit) + ' OFFSET ' + parseInt(offset);
-      
-      const [rows] = await pool.execute(query, params);
       const normalizedRows = rows.map((row) => ({
         ...row,
         roles: row.roles ? row.roles.split(',') : [],
         groups: row.user_groups ? row.user_groups.split(',').map(group => {
-          const [id, name] = group.split(':');
-          return { id: parseInt(id), name };
+          const sepIdx = group.indexOf(':');
+          const id = sepIdx >= 0 ? group.slice(0, sepIdx) : group;
+          const name = sepIdx >= 0 ? group.slice(sepIdx + 1) : '';
+          return { id: parseInt(id, 10), name };
         }) : [],
       }));
       
@@ -143,10 +156,10 @@ router.get('/users',
         data: {
           users: normalizedRows,
           pagination: {
-            page: parseInt(page),
-            limit: parseInt(limit),
+            page: safePage,
+            limit: safeLimit,
             total,
-            pages: Math.ceil(total / limit)
+            pages: Math.ceil(total / safeLimit)
           }
         }
       });
@@ -487,6 +500,105 @@ router.delete('/users/:id',
   }
 );
 
+/**
+ * DELETE /api/admin/users/:id/hard
+ * Permanently delete a user when they do not own Equb groups (requires password confirmation)
+ * Requires: users.delete permission
+ */
+router.delete('/users/:id/hard',
+  requirePermission('users.delete'),
+  auditLog('user_hard_delete', 'user', (req) => req.params.id),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      if (!(await verifyAdminAction(req, res))) return;
+
+      if (parseInt(id, 10) === req.user.id) {
+        return res.status(400).json({
+          success: false,
+          message: 'You cannot permanently delete your own account'
+        });
+      }
+
+      const [userRows] = await pool.execute('SELECT id FROM users WHERE id = ?', [id]);
+      if (userRows.length === 0) {
+        return res.status(404).json({ success: false, message: 'User not found' });
+      }
+
+      // Check if user owns Equb groups (equb_groups.created_by is ON DELETE RESTRICT)
+      const [ownedGroups] = await pool.execute(
+        'SELECT COUNT(*) AS count FROM equb_groups WHERE created_by = ?',
+        [id]
+      );
+      if (ownedGroups[0]?.count > 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Cannot permanently delete a user who owns Equb groups. Delete their groups first or use Soft Delete.'
+        });
+      }
+
+      // Check if target is the last remaining admin
+      const [targetRoles] = await pool.execute(
+        `SELECT r.name FROM user_roles ur JOIN roles r ON ur.role_id = r.id WHERE ur.user_id = ?`,
+        [id]
+      );
+      if (targetRoles.some((r) => r.name === 'admin')) {
+        const [adminCountRows] = await pool.execute(
+          `SELECT COUNT(*) as admin_count FROM user_roles ur JOIN roles r ON ur.role_id = r.id WHERE r.name = 'admin'`
+        );
+        if (adminCountRows[0].admin_count <= 1) {
+          return res.status(400).json({
+            success: false,
+            message: 'Cannot permanently delete the last admin account'
+          });
+        }
+      }
+
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const [membershipRows] = await conn.execute(
+          'SELECT DISTINCT group_id FROM group_members WHERE user_id = ?',
+          [id]
+        );
+
+        await conn.execute('DELETE FROM group_members WHERE user_id = ?', [id]);
+        for (const membership of membershipRows) {
+          await conn.execute(`
+            UPDATE equb_groups
+            SET current_members = (SELECT COUNT(*) FROM group_members WHERE group_id = ?),
+                status = CASE
+                  WHEN status = 'active' AND (SELECT COUNT(*) FROM group_members WHERE group_id = ?) < max_members THEN 'open'
+                  ELSE status
+                END
+            WHERE id = ?
+          `, [membership.group_id, membership.group_id, membership.group_id]);
+        }
+
+        await conn.execute('DELETE FROM user_roles WHERE user_id = ?', [id]);
+        await conn.execute('DELETE FROM users WHERE id = ?', [id]);
+        await conn.commit();
+      } catch (err) {
+        await conn.rollback();
+        throw err;
+      } finally {
+        conn.release();
+      }
+
+      return res.json({
+        success: true,
+        message: 'User permanently deleted'
+      });
+    } catch (error) {
+      console.error('Failed to hard delete user:', error);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to permanently delete user'
+      });
+    }
+  }
+);
+
 // ==================== Group Management Endpoints ====================
 
 /**
@@ -500,8 +612,35 @@ router.get('/groups',
     try {
       const { page = 1, limit = 20, search, status, is_public } = req.query;
       const offset = (page - 1) * limit;
+
+      let whereClause = 'WHERE 1=1';
+      const params = [];
+      const countParams = [];
       
-      let query = `
+      if (search) {
+        whereClause += ' AND (g.name LIKE ? OR g.description LIKE ?)';
+        const searchTerm = `%${search}%`;
+        params.push(searchTerm, searchTerm);
+        countParams.push(searchTerm, searchTerm);
+      }
+      
+      if (status) {
+        whereClause += ' AND g.status = ?';
+        params.push(status);
+        countParams.push(status);
+      }
+      
+      if (is_public !== undefined) {
+        whereClause += ' AND g.is_public = ?';
+        const publicVal = is_public === 'true' ? 1 : 0;
+        params.push(publicVal);
+        countParams.push(publicVal);
+      }
+
+      // OPTIMIZATION: Direct COUNT query instead of subquery wrapping
+      const countQuery = `SELECT COUNT(*) as total FROM equb_groups g ${whereClause}`;
+
+      const dataQuery = `
         SELECT 
           g.id, g.name, g.description, g.contribution_amount, g.frequency,
           g.max_members, g.current_members, g.cycle_total_rounds, g.status,
@@ -510,36 +649,17 @@ router.get('/groups',
           u.email as creator_email, u.full_name as creator_name
         FROM equb_groups g
         JOIN users u ON g.created_by = u.id
-        WHERE 1=1
+        ${whereClause}
+        ORDER BY g.created_at DESC
+        LIMIT ${parseInt(limit)} OFFSET ${parseInt(offset)}
       `;
       
-      const params = [];
-      
-      if (search) {
-        query += ' AND (g.name LIKE ? OR g.description LIKE ?)';
-        const searchTerm = `%${search}%`;
-        params.push(searchTerm, searchTerm);
-      }
-      
-      if (status) {
-        query += ' AND g.status = ?';
-        params.push(status);
-      }
-      
-      if (is_public !== undefined) {
-        query += ' AND g.is_public = ?';
-        params.push(is_public === 'true' ? 1 : 0);
-      }
-      
-      // Get total count
-      const countQuery = `SELECT COUNT(*) as total FROM (${query}) as filtered`;
-      const [countRows] = await pool.execute(countQuery, params);
+      const [[countRows], [rows]] = await Promise.all([
+        pool.execute(countQuery, countParams),
+        pool.execute(dataQuery, params),
+      ]);
+
       const total = countRows[0].total;
-      
-      // Add ordering and pagination
-      query += ' ORDER BY g.created_at DESC LIMIT ' + parseInt(limit) + ' OFFSET ' + parseInt(offset);
-      
-      const [rows] = await pool.execute(query, params);
       
       return res.json({
         success: true,
@@ -746,8 +866,6 @@ router.delete('/users/:id/roles/:roleId',
  * Requires: admin role (no specific permission, just admin role)
  */
 router.get('/audit-logs', getAuditLogs);
-
-module.exports = router;
 
 /**
  * GET /api/admin/groups/:id
@@ -979,24 +1097,31 @@ router.post('/groups/:id/force-close',
         WHERE id = ?
       `, [id]);
       
-      // Create notifications for all group members
+      // Create notifications for all group members in batch
       const [memberRows] = await pool.execute(`
         SELECT user_id FROM group_members WHERE group_id = ?
       `, [id]);
-      
-      for (const member of memberRows) {
-        await safeCreateNotification(
-          member.user_id,
-          'Group Force-Closed',
-          `The group "${group.name}" has been force-closed by an administrator. Reason: ${reason}`
-        );
+
+      const { createNotificationsBatch } = require('../utils/equb');
+      const notifications = memberRows.map((member) => ({
+        userId: member.user_id,
+        title: 'Group Force-Closed',
+        message: `The group "${group.name}" has been force-closed by an administrator. Reason: ${reason}`,
+        type: 'group_update',
+        relatedGroupId: Number(id),
+      }));
+      if (group.created_by && !memberRows.some((m) => Number(m.user_id) === Number(group.created_by))) {
+        notifications.push({
+          userId: group.created_by,
+          title: 'Your Group Was Force-Closed',
+          message: `Your group "${group.name}" has been force-closed by an administrator. Reason: ${reason}`,
+          type: 'group_update',
+          relatedGroupId: Number(id),
+        });
       }
-      
-      await safeCreateNotification(
-        group.created_by,
-        'Your Group Was Force-Closed',
-        `Your group "${group.name}" has been force-closed by an administrator. Reason: ${reason}`
-      );
+      await createNotificationsBatch(pool, notifications).catch((err) => {
+        console.warn('Notification batch skipped:', err.message);
+      });
       
       return res.json({
         success: true,
@@ -1066,15 +1191,14 @@ router.delete('/groups/:id',
         connection.release();
       }
 
-      const notifyUserIds = new Set(memberRows.map((member) => member.user_id));
-      notifyUserIds.add(group.created_by);
-
-      for (const userId of notifyUserIds) {
-        await safeCreateNotification(
-          userId,
-          'Group Deleted',
-          `The group "${group.name}" was deleted by an administrator.`
-        );
+      const notifyUserIds = [...new Set([...memberRows.map((m) => m.user_id), group.created_by].filter(Boolean))];
+      if (notifyUserIds.length) {
+        const { createNotificationsForUsers } = require('../utils/equb');
+        await createNotificationsForUsers(pool, notifyUserIds, {
+          title: 'Group Deleted',
+          message: `The group "${group.name}" was deleted by an administrator.`,
+          type: 'group_update',
+        }).catch((err) => console.warn('Notification batch skipped:', err.message));
       }
 
       return res.json({
@@ -1115,7 +1239,7 @@ router.delete('/groups/:groupId/members/:memberId',
 
       // Check if group exists
       const [groupRows] = await pool.execute(
-        'SELECT id, name, current_members, max_members, status FROM equb_groups WHERE id = ?',
+        'SELECT id, name, created_by, current_members, max_members, status FROM equb_groups WHERE id = ?',
         [groupId]
       );
 
@@ -1162,18 +1286,19 @@ router.delete('/groups/:groupId/members/:memberId',
         WHERE id = ?
       `, [groupId, groupId, groupId]);
 
-      // Create notifications
       await safeCreateNotification(
         memberId,
         'Removed from Group',
         `You have been removed from the group "${group.name}" by an administrator.`
       );
 
-      await safeCreateNotification(
-        group.created_by,
-        'Member Removed from Your Group',
-        `${member.full_name} has been removed from your group "${group.name}" by an administrator.`
-      );
+      if (group.created_by) {
+        await safeCreateNotification(
+          group.created_by,
+          'Member Removed from Your Group',
+          `${member.full_name} has been removed from your group "${group.name}" by an administrator.`
+        );
+      }
 
       return res.json({
         success: true,
@@ -1221,7 +1346,7 @@ router.post('/groups/:groupId/members',
 
       // Check if group exists and has space
       const [groupRows] = await pool.execute(
-        'SELECT id, name, current_members, max_members, status FROM equb_groups WHERE id = ?',
+        'SELECT id, name, created_by, current_members, max_members, status FROM equb_groups WHERE id = ?',
         [groupId]
       );
 
@@ -1294,18 +1419,19 @@ router.post('/groups/:groupId/members',
         WHERE id = ?
       `, [groupId, groupId, groupId]);
 
-      // Create notifications
       await safeCreateNotification(
         user_id,
         'Added to Group',
         `You have been added to the group "${group.name}" by an administrator.`
       );
 
-      await safeCreateNotification(
-        group.created_by,
-        'Member Added to Your Group',
-        `${user.full_name} has been added to your group "${group.name}" by an administrator.`
-      );
+      if (group.created_by) {
+        await safeCreateNotification(
+          group.created_by,
+          'Member Added to Your Group',
+          `${user.full_name} has been added to your group "${group.name}" by an administrator.`
+        );
+      }
 
       return res.json({
         success: true,
@@ -1334,63 +1460,78 @@ router.get('/payments',
   async (req, res) => {
     try {
       const { page = 1, limit = 20, search, status, group_id, user_id } = req.query;
-      const offset = (page - 1) * limit;
+      const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+      const safePage = Math.max(parseInt(page, 10) || 1, 1);
+      const offset = (safePage - 1) * safeLimit;
+
+      let whereClause = 'WHERE 1=1';
+      const params = [];
+      const countParams = [];
       
-      let query = `
+      if (search) {
+        whereClause += ' AND (p.transaction_ref LIKE ? OR u.email LIKE ? OR u.full_name LIKE ? OR g.name LIKE ?)';
+        const searchTerm = `%${search}%`;
+        params.push(searchTerm, searchTerm, searchTerm, searchTerm);
+        countParams.push(searchTerm, searchTerm, searchTerm, searchTerm);
+      }
+      
+      if (status) {
+        whereClause += ' AND p.status = ?';
+        params.push(status);
+        countParams.push(status);
+      }
+      
+      if (group_id) {
+        whereClause += ' AND p.group_id = ?';
+        params.push(group_id);
+        countParams.push(group_id);
+      }
+      
+      if (user_id) {
+        whereClause += ' AND p.payer_id = ?';
+        params.push(user_id);
+        countParams.push(user_id);
+      }
+
+      const countQuery = `
+        SELECT COUNT(*) as total
+        FROM payments p
+        JOIN users u ON p.payer_id = u.id
+        JOIN equb_groups g ON p.group_id = g.id
+        ${whereClause}
+      `;
+
+      const dataQuery = `
         SELECT 
-          p.id, p.amount, p.status, p.payment_method,
-          p.transaction_ref as transaction_id,
+          p.id, p.amount, p.status, p.payment_method, p.round_number,
+          p.transaction_ref as transaction_id, p.due_date, p.paid_at,
           p.created_at, p.updated_at,
           u.id as user_id, u.full_name as user_name, u.email as user_email,
           g.id as group_id, g.name as group_name
         FROM payments p
         JOIN users u ON p.payer_id = u.id
         JOIN equb_groups g ON p.group_id = g.id
-        WHERE 1=1
+        ${whereClause}
+        ORDER BY p.created_at DESC
+        LIMIT ${safeLimit} OFFSET ${offset}
       `;
       
-      const params = [];
-      
-      if (search) {
-        query += ' AND (p.transaction_ref LIKE ? OR u.email LIKE ? OR u.full_name LIKE ?)';
-        const searchTerm = `%${search}%`;
-        params.push(searchTerm, searchTerm, searchTerm);
-      }
-      
-      if (status) {
-        query += ' AND p.status = ?';
-        params.push(status);
-      }
-      
-      if (group_id) {
-        query += ' AND p.group_id = ?';
-        params.push(group_id);
-      }
-      
-      if (user_id) {
-        query += ' AND p.payer_id = ?';
-        params.push(user_id);
-      }
-      
-      // Get total count
-      const countQuery = `SELECT COUNT(*) as total FROM (${query}) as filtered`;
-      const [countRows] = await pool.execute(countQuery, params);
+      const [[countRows], [rows]] = await Promise.all([
+        pool.execute(countQuery, countParams),
+        pool.execute(dataQuery, params),
+      ]);
+
       const total = countRows[0].total;
-      
-      // Add ordering and pagination
-      query += ' ORDER BY p.created_at DESC LIMIT ' + parseInt(limit) + ' OFFSET ' + parseInt(offset);
-      
-      const [rows] = await pool.execute(query, params);
       
       return res.json({
         success: true,
         data: {
           payments: rows,
           pagination: {
-            page: parseInt(page),
-            limit: parseInt(limit),
+            page: safePage,
+            limit: safeLimit,
             total,
-            pages: Math.ceil(total / limit)
+            pages: Math.ceil(total / safeLimit)
           }
         }
       });
@@ -1531,7 +1672,7 @@ router.post('/payments/:id/refund',
       await safeCreateNotification(
         payment.user_id,
         'Payment Refunded',
-        `Your payment of $${payment.amount} for group "${payment.group_name}" has been refunded. Reason: ${reason}`
+        `Your payment of ${payment.amount} Birr for group "${payment.group_name}" has been refunded. Reason: ${reason}`
       );
       
       return res.json({
@@ -1559,145 +1700,77 @@ router.get('/payouts',
   async (req, res) => {
     try {
       const { page = 1, limit = 20, search, status, group_id } = req.query;
-      const offset = (page - 1) * limit;
+      const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+      const safePage = Math.max(parseInt(page, 10) || 1, 1);
+      const offset = (safePage - 1) * safeLimit;
 
-      const [payoutTableRows] = await pool.execute(`SHOW TABLES LIKE 'payouts'`);
-      if (!payoutTableRows || !payoutTableRows.length) {
-        return res.json({
-          success: true,
-          data: {
-            payouts: [],
-            pagination: {
-              page: parseInt(page),
-              limit: parseInt(limit),
-              total: 0,
-              pages: 0,
-            },
-          },
-        });
-      }
-
-      // Get total count first
-      let countQuery = `SELECT COUNT(*) as total FROM payouts WHERE 1=1`;
-      const countParams = [];
-      
-      if (status) {
-        countQuery += ' AND status = ?';
-        countParams.push(status);
-      }
-      
-      if (group_id) {
-        countQuery += ' AND group_id = ?';
-        countParams.push(group_id);
-      }
-      
-      const [countRows] = await pool.execute(countQuery, countParams);
-      const total = countRows[0].total;
-      
-      if (total === 0) {
-        return res.json({
-          success: true,
-          data: {
-            payouts: [],
-            pagination: {
-              page: parseInt(page),
-              limit: parseInt(limit),
-              total: 0,
-              pages: 0,
-            },
-          },
-        });
-      }
-      
-      // Simplified query without JOINs to avoid database issues
-      let query = `
-        SELECT id, group_id, recipient_id, round_number, round_id, amount, status, 
-               scheduled_date, paid_at, created_at
-        FROM payouts
-        WHERE 1=1
-      `;
-      
+      let whereClause = 'WHERE 1=1';
       const params = [];
-      
+
       if (search) {
-        query += ' AND CAST(id AS CHAR) LIKE ?';
-        params.push(`%${search}%`);
+        const term = `%${search}%`;
+        whereClause += ' AND (CAST(po.id AS CHAR) LIKE ? OR u.full_name LIKE ? OR u.email LIKE ? OR g.name LIKE ?)';
+        params.push(term, term, term, term);
       }
-      
+
       if (status) {
-        query += ' AND status = ?';
+        whereClause += ' AND po.status = ?';
         params.push(status);
       }
-      
+
       if (group_id) {
-        query += ' AND group_id = ?';
+        whereClause += ' AND po.group_id = ?';
         params.push(group_id);
       }
-      
-      // Add ordering and pagination
-      query += ' ORDER BY created_at DESC LIMIT ' + parseInt(limit) + ' OFFSET ' + parseInt(offset);
-      
-      const [rows] = await pool.execute(query, params);
-      
-      // Fetch user and group names separately for each payout
-      const payouts = await Promise.all(rows.map(async (payout) => {
-        try {
-          const [user] = await pool.execute(
-            'SELECT id, full_name, email FROM users WHERE id = ?',
-            [payout.recipient_id]
-          );
-          const [group] = await pool.execute(
-            'SELECT id, name FROM equb_groups WHERE id = ?',
-            [payout.group_id]
-          );
-          
-          return {
-            ...payout,
-            user_id: user[0]?.id,
-            user_name: user[0]?.full_name || 'Unknown',
-            user_email: user[0]?.email || '',
-            group_name: group[0]?.name || 'Unknown'
-          };
-        } catch (err) {
-          console.error('Error fetching user/group for payout:', payout.id, err);
-          return {
-            ...payout,
-            user_id: payout.recipient_id,
-            user_name: 'Unknown',
-            user_email: '',
-            group_name: 'Unknown'
-          };
-        }
-      }));
-      
+
+      const countQuery = `
+        SELECT COUNT(*) as total
+        FROM payouts po
+        LEFT JOIN users u ON po.recipient_id = u.id
+        LEFT JOIN equb_groups g ON po.group_id = g.id
+        ${whereClause}
+      `;
+
+      const dataQuery = `
+        SELECT
+          po.id, po.group_id, po.recipient_id, po.round_number, po.round_id,
+          po.amount, po.status, po.scheduled_date, po.paid_at, po.created_at,
+          u.id as user_id,
+          COALESCE(u.full_name, 'Unknown') as user_name,
+          COALESCE(u.email, '') as user_email,
+          COALESCE(g.name, 'Unknown') as group_name
+        FROM payouts po
+        LEFT JOIN users u ON po.recipient_id = u.id
+        LEFT JOIN equb_groups g ON po.group_id = g.id
+        ${whereClause}
+        ORDER BY po.created_at DESC, po.id DESC
+        LIMIT ${safeLimit} OFFSET ${offset}
+      `;
+
+      const [[countRows], [payouts]] = await Promise.all([
+        pool.execute(countQuery, params),
+        pool.execute(dataQuery, params),
+      ]);
+
+      const total = countRows[0]?.total || 0;
+
       return res.json({
         success: true,
         data: {
-          payouts: payouts || [],
+          payouts,
           pagination: {
-            page: parseInt(page),
-            limit: parseInt(limit),
+            page: safePage,
+            limit: safeLimit,
             total,
-            pages: Math.ceil(total / limit)
+            pages: Math.ceil(total / safeLimit)
           }
         }
       });
     } catch (error) {
       console.error('Failed to fetch payouts:', error);
-      const currentPage = parseInt(req.query.page) || 1;
-      const currentLimit = parseInt(req.query.limit) || 20;
-      // Return empty result instead of error to prevent frontend crash
-      return res.json({
-        success: true,
-        data: {
-          payouts: [],
-          pagination: {
-            page: currentPage,
-            limit: currentLimit,
-            total: 0,
-            pages: 0,
-          },
-        },
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to fetch payouts'
       });
     }
   }
@@ -1815,37 +1888,12 @@ router.get('/payouts/:id',
     try {
       const { id } = req.params;
 
-      const [payoutTableRows] = await pool.execute(`SHOW TABLES LIKE 'payouts'`);
-      if (!payoutTableRows.length) {
-        return res.status(404).json({
-          success: false,
-          message: 'Payout not found',
-        });
-      }
-
-      const [payoutColumns] = await pool.execute('SHOW COLUMNS FROM payouts');
-      const payoutColumnSet = new Set(payoutColumns.map((column) => column.Field));
-      const [groupColumns] = await pool.execute('SHOW COLUMNS FROM equb_groups');
-      const groupColumnSet = new Set(groupColumns.map((column) => column.Field));
-
-      const roundNumberExpr = payoutColumnSet.has('round_number') ? 'po.round_number' : 'NULL';
-      const scheduledDateExpr = payoutColumnSet.has('scheduled_date') ? 'po.scheduled_date' : 'NULL';
-      const paidAtExpr = payoutColumnSet.has('paid_at') ? 'po.paid_at' : 'NULL';
-      const createdAtExpr = payoutColumnSet.has('created_at')
-        ? 'po.created_at'
-        : (payoutColumnSet.has('scheduled_date') ? 'po.scheduled_date' : 'NOW()');
-      const cycleRoundsExpr = groupColumnSet.has('cycle_total_rounds') ? 'g.cycle_total_rounds' : 'NULL';
-
       const [rows] = await pool.execute(`
         SELECT
           po.id, po.amount, po.status,
-          ${roundNumberExpr} as round_number,
-          ${scheduledDateExpr} as scheduled_date,
-          ${paidAtExpr} as paid_at,
-          ${createdAtExpr} as created_at,
+          po.round_number, po.scheduled_date, po.paid_at, po.created_at,
           u.id as user_id, u.full_name as user_name, u.email as user_email,
-          g.id as group_id, g.name as group_name,
-          ${cycleRoundsExpr} as cycle_total_rounds
+          g.id as group_id, g.name as group_name, g.cycle_total_rounds
         FROM payouts po
         LEFT JOIN users u ON po.recipient_id = u.id
         LEFT JOIN equb_groups g ON po.group_id = g.id
@@ -1911,105 +1959,108 @@ router.get('/analytics',
   requirePermission('analytics.view'),
   async (req, res) => {
     try {
-      console.log('Fetching analytics data...');
-      
-      // Totals used by the admin dashboard overview cards.
-      const [userTotals] = await pool.execute(`
-        SELECT
-          COUNT(*) as total_users,
-          SUM(is_active = 1) as active_users,
-          SUM(is_active = 0) as inactive_users
-        FROM users
-      `);
-
-      console.log('User totals:', userTotals);
-
-      const [adminTotals] = await pool.execute(`
-        SELECT COUNT(DISTINCT ur.user_id) as admin_users
-        FROM user_roles ur
-        JOIN roles r ON ur.role_id = r.id
-        WHERE r.name = 'admin'
-      `);
-
-      console.log('Admin totals:', adminTotals);
+      // OPTIMIZATION: Run all 4 independent queries in parallel instead of sequentially.
+      // Each query is independent — no result depends on another — so Promise.all
+      // reduces total time from sum(T1+T2+T3+T4) to max(T1,T2,T3,T4).
+      const [
+        [userTotals],
+        [adminTotals],
+        [groupStatsResult],
+        [paymentStatsResult],
+        [payoutStatsResult],
+        [recentActivity],
+      ] = await Promise.all([
+        pool.execute(`
+          SELECT
+            COUNT(*) as total_users,
+            SUM(is_active = 1) as active_users,
+            SUM(is_active = 0) as inactive_users
+          FROM users
+        `),
+        pool.execute(`
+          SELECT COUNT(DISTINCT ur.user_id) as admin_users
+          FROM user_roles ur
+          JOIN roles r ON ur.role_id = r.id
+          WHERE r.name = 'admin'
+        `),
+        pool.execute(`
+          SELECT
+            COUNT(*) as total_groups,
+            SUM(status = 'open') as open_groups,
+            SUM(status = 'active') as active_groups,
+            SUM(status = 'completed') as completed_groups,
+            SUM(status = 'cancelled') as cancelled_groups,
+            SUM(is_public = 1) as public_groups,
+            SUM(is_public = 0) as private_groups,
+            AVG(current_members) as avg_members_per_group,
+            COALESCE(SUM(contribution_amount * current_members), 0) as total_contribution_value
+          FROM equb_groups
+        `),
+        pool.execute(`
+          SELECT
+            COUNT(*) as total_payments,
+            SUM(status = 'completed') as completed_payments,
+            SUM(status = 'pending') as pending_payments,
+            SUM(status = 'failed') as failed_payments,
+            SUM(status = 'refunded') as refunded_payments,
+            COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) as total_processed_amount
+          FROM payments
+        `),
+        pool.execute(`
+          SELECT
+            COUNT(*) as total_payouts,
+            SUM(status = 'paid') as paid_payouts,
+            SUM(status = 'scheduled') as scheduled_payouts,
+            COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0) as total_paid_out
+          FROM payouts
+        `),
+        pool.execute(`
+          SELECT 
+            'user_signup' as type,
+            u.full_name as user_name,
+            u.email as user_email,
+            u.created_at as timestamp
+          FROM users u
+          WHERE u.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+          UNION ALL
+          SELECT 
+            'group_created' as type,
+            u.full_name as user_name,
+            u.email as user_email,
+            g.created_at as timestamp
+          FROM equb_groups g
+          JOIN users u ON g.created_by = u.id
+          WHERE g.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+          UNION ALL
+          SELECT 
+            'payment_completed' as type,
+            u.full_name as user_name,
+            u.email as user_email,
+            p.created_at as timestamp
+          FROM payments p
+          JOIN users u ON p.payer_id = u.id
+          WHERE p.status = 'completed' AND p.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
+          ORDER BY timestamp DESC
+          LIMIT 50
+        `),
+      ]);
 
       const userStats = {
         ...userTotals[0],
         admin_users: adminTotals[0]?.admin_users || 0,
       };
 
-      console.log('User stats:', userStats);
+      const groupStats = groupStatsResult[0] || {};
+      const paymentStats = paymentStatsResult[0] || {};
+      const payoutStats = payoutStatsResult[0] || {};
 
-      // Get group statistics
-      const [groupStatsResult] = await pool.execute(`
-        SELECT
-          COUNT(*) as total_groups,
-          SUM(status = 'open') as open_groups,
-          SUM(status = 'active') as active_groups,
-          SUM(status = 'completed') as completed_groups,
-          SUM(status = 'cancelled') as cancelled_groups,
-          SUM(is_public = 1) as public_groups,
-          SUM(is_public = 0) as private_groups,
-          AVG(current_members) as avg_members_per_group,
-          SUM(contribution_amount * current_members) as total_contribution_value
-        FROM equb_groups
-      `);
-
-      const groupStats = groupStatsResult[0];
-      console.log('Group stats:', groupStats);
-
-      // Get payment statistics
-      const [paymentStatsResult] = await pool.execute(`
-        SELECT
-          COUNT(*) as total_payments,
-          SUM(status = 'completed') as completed_payments,
-          SUM(status = 'pending') as pending_payments,
-          SUM(status = 'failed') as failed_payments,
-          SUM(status = 'refunded') as refunded_payments,
-          SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END) as total_processed_amount
-        FROM payments
-      `);
-
-      const paymentStats = paymentStatsResult[0];
-      console.log('Payment stats:', paymentStats);
-      
-      // Get recent activity
-      const [recentActivity] = await pool.execute(`
-        SELECT 
-          'user_signup' as type,
-          u.full_name as user_name,
-          u.email as user_email,
-          u.created_at as timestamp
-        FROM users u
-        WHERE u.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-        UNION ALL
-        SELECT 
-          'group_created' as type,
-          u.full_name as user_name,
-          u.email as user_email,
-          g.created_at as timestamp
-        FROM equb_groups g
-        JOIN users u ON g.created_by = u.id
-        WHERE g.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-        UNION ALL
-        SELECT 
-          'payment_completed' as type,
-          u.full_name as user_name,
-          u.email as user_email,
-          p.created_at as timestamp
-        FROM payments p
-        JOIN users u ON p.payer_id = u.id
-        WHERE p.status = 'completed' AND p.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)
-        ORDER BY timestamp DESC
-        LIMIT 50
-      `);
-      
       return res.json({
         success: true,
         data: {
           user_stats: userStats,
-          group_stats: groupStats || {},
-          payment_stats: paymentStats || {},
+          group_stats: groupStats,
+          payment_stats: paymentStats,
+          payout_stats: payoutStats,
           recent_activity: recentActivity
         }
       });

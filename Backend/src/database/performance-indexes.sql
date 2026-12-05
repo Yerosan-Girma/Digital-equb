@@ -21,6 +21,9 @@ CREATE INDEX IF NOT EXISTS idx_payments_payer_status ON payments(payer_id, statu
 CREATE INDEX IF NOT EXISTS idx_payments_group_status ON payments(group_id, status);
 CREATE INDEX IF NOT EXISTS idx_payments_created_at ON payments(created_at);
 CREATE INDEX IF NOT EXISTS idx_payments_payer_created ON payments(payer_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_payments_group_round_payer ON payments(group_id, round_id, payer_id);
+CREATE INDEX IF NOT EXISTS idx_payments_group_round_status ON payments(group_id, round_number, status);
+CREATE INDEX IF NOT EXISTS idx_payments_payer_status_due ON payments(payer_id, status, due_date);
 
 -- 4. Payouts - Dashboard and Payout Pages
 CREATE INDEX IF NOT EXISTS idx_payouts_recipient_status ON payouts(recipient_id, status);

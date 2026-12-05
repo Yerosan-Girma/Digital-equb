@@ -5,7 +5,7 @@ const { pool } = require('../config/db');
 const { authenticate } = require('../middleware/auth');
 const {
   buildTransactionReference,
-  createNotification,
+  createNotificationsBatch,
   ensureCurrentRound,
   ensureRoundPaymentsForMembers,
   getCurrentRound,
@@ -20,16 +20,24 @@ function basePaymentsQuery() {
       u.full_name AS payer_name,
       r.status AS round_status,
       winner.full_name AS round_winner_name,
-      (SELECT COUNT(*) FROM group_members gm WHERE gm.group_id = p.group_id) as group_total_members,
-      (SELECT COUNT(*) FROM payments p2 
-       WHERE p2.group_id = p.group_id 
-       AND p2.round_number = p.round_number 
-       AND p2.status = 'completed') as round_paid_count
+      COALESCE(gm_counts.total_members, g.current_members, 0) AS group_total_members,
+      COALESCE(rp_counts.paid_count, 0) AS round_paid_count
     FROM payments p
     JOIN equb_groups g ON p.group_id = g.id
     JOIN users u ON p.payer_id = u.id
     LEFT JOIN equb_rounds r ON p.round_id = r.id
     LEFT JOIN users winner ON r.winner_id = winner.id
+    LEFT JOIN (
+      SELECT group_id, COUNT(*) AS total_members
+      FROM group_members
+      GROUP BY group_id
+    ) gm_counts ON gm_counts.group_id = p.group_id
+    LEFT JOIN (
+      SELECT group_id, round_number, COUNT(*) AS paid_count
+      FROM payments
+      WHERE status = 'completed'
+      GROUP BY group_id, round_number
+    ) rp_counts ON rp_counts.group_id = p.group_id AND rp_counts.round_number = p.round_number
   `;
 }
 
@@ -44,21 +52,13 @@ async function syncUserGroupPayments(userId) {
 
   for (const groupRef of groups) {
     const group = await getGroupById(pool, groupRef.id);
-    if (!group) {
-      continue;
-    }
+    if (!group) continue;
 
-    let round = null;
-    if (group.status === 'active') {
-      round = await ensureCurrentRound(pool, group.id);
-    } else {
-      // For open groups, use the existing round (created at group creation)
-      round = await getCurrentRound(pool, group.id);
-    }
+    const round = group.status === 'active'
+      ? await ensureCurrentRound(pool, group.id)
+      : await getCurrentRound(pool, group.id);
 
-    if (!round) {
-      continue;
-    }
+    if (!round) continue;
 
     await ensureRoundPaymentsForMembers(pool, group, {
       roundId: round.id,
@@ -78,8 +78,8 @@ router.get('/summary/me', authenticate, async (req, res, next) => {
          SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
          SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
          SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
-         SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END) AS total_paid,
-         SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END) AS total_pending
+         COALESCE(SUM(CASE WHEN status = 'completed' THEN amount ELSE 0 END), 0) AS total_paid,
+         COALESCE(SUM(CASE WHEN status = 'pending' THEN amount ELSE 0 END), 0) AS total_pending
        FROM payments
        WHERE payer_id = ?`,
       [req.user.id]
@@ -91,32 +91,86 @@ router.get('/summary/me', authenticate, async (req, res, next) => {
   }
 });
 
+// GET /api/payments/payouts/me - payout history for the authenticated user
+router.get('/payouts/me', authenticate, async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT
+         po.id, po.group_id, po.round_id, po.round_number, po.amount, po.status,
+         po.scheduled_date, po.paid_at, po.created_at,
+         g.name AS group_name
+       FROM payouts po
+       JOIN equb_groups g ON po.group_id = g.id
+       WHERE po.recipient_id = ?
+       ORDER BY COALESCE(po.paid_at, po.scheduled_date, po.created_at) DESC`,
+      [req.user.id]
+    );
+
+    res.json({ success: true, payouts: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/payments - list payments for authenticated user
 router.get('/', authenticate, async (req, res, next) => {
   try {
-    await syncUserGroupPayments(req.user.id);
+    if (req.query.sync === 'true') {
+      await syncUserGroupPayments(req.user.id);
+    }
 
-    const { status, group_id, page = 1, limit = 50 } = req.query;
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const { status, group_id, search, page = 1, limit = 50 } = req.query;
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+    const safePage = Math.max(parseInt(page, 10) || 1, 1);
+    const offset = (safePage - 1) * safeLimit;
 
-    let query = `${basePaymentsQuery()} WHERE p.payer_id = ?`;
+    let whereClause = 'WHERE p.payer_id = ?';
     const params = [req.user.id];
 
-    if (status) {
-      query += ' AND p.status = ?';
+    if (status && status !== 'all') {
+      whereClause += ' AND p.status = ?';
       params.push(status);
     }
 
     if (group_id) {
-      query += ' AND p.group_id = ?';
+      whereClause += ' AND p.group_id = ?';
       params.push(group_id);
     }
 
-    query += ' ORDER BY COALESCE(p.due_date, p.created_at) DESC, p.created_at DESC LIMIT ' + parseInt(limit, 10) + ' OFFSET ' + offset;
+    if (search) {
+      const term = `%${search}%`;
+      whereClause += ' AND (g.name LIKE ? OR p.transaction_ref LIKE ?)';
+      params.push(term, term);
+    }
 
-    const [rows] = await pool.query(query, params);
+    const dataQuery = `${basePaymentsQuery()} ${whereClause}
+      ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, COALESCE(p.due_date, DATE(p.created_at)) DESC, p.created_at DESC
+      LIMIT ${safeLimit} OFFSET ${offset}`;
 
-    res.json({ success: true, payments: rows });
+    const countQuery = `
+      SELECT COUNT(*) AS total
+      FROM payments p
+      JOIN equb_groups g ON p.group_id = g.id
+      ${whereClause}
+    `;
+
+    const [[rows], [countRows]] = await Promise.all([
+      pool.query(dataQuery, params),
+      pool.query(countQuery, params),
+    ]);
+
+    const total = countRows[0]?.total || 0;
+
+    res.json({
+      success: true,
+      payments: rows,
+      pagination: {
+        total,
+        page: safePage,
+        limit: safeLimit,
+        pages: Math.ceil(total / safeLimit),
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -135,7 +189,9 @@ router.get('/group/:groupId', authenticate, async (req, res, next) => {
     }
 
     const { status, round = 'all', page = 1, limit = 100 } = req.query;
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 100, 1), 100);
+    const safePage = Math.max(parseInt(page, 10) || 1, 1);
+    const offset = (safePage - 1) * safeLimit;
 
     let query = `${basePaymentsQuery()} WHERE p.group_id = ?`;
     const params = [req.params.groupId];
@@ -159,7 +215,7 @@ router.get('/group/:groupId', authenticate, async (req, res, next) => {
       params.push(Number(round));
     }
 
-    query += ' ORDER BY p.round_number DESC, p.created_at DESC LIMIT ' + parseInt(limit, 10) + ' OFFSET ' + offset;
+    query += ` ORDER BY p.round_number DESC, p.created_at DESC LIMIT ${safeLimit} OFFSET ${offset}`;
 
     const [rows] = await pool.query(query, params);
 
@@ -218,7 +274,6 @@ router.post(
         [req.body.phone, transactionRef, req.body.notes || 'Simulated Telebirr payment', req.params.id]
       );
 
-      // Update member's paid status for current round (with error handling for missing column)
       try {
         await conn.query(
           `UPDATE group_members
@@ -227,38 +282,32 @@ router.post(
           [payment.group_id, payment.payer_id]
         );
       } catch (updateError) {
-        if (updateError.message.includes('Unknown column')) {
-          console.warn('has_paid_current_round column does not exist - skipping update');
-        } else {
+        if (!updateError.message.includes('Unknown column')) {
           throw updateError;
         }
       }
 
-      const [admins] = await conn.query(
-        `SELECT user_id
-         FROM group_members
-         WHERE group_id = ? AND role = 'admin'`,
-        [payment.group_id]
-      );
-
-      const [payerUser] = await conn.query(`SELECT full_name FROM users WHERE id = ?`, [payment.payer_id]);
-      const [groupDetails] = await conn.query(`SELECT name FROM equb_groups WHERE id = ?`, [payment.group_id]);
+      const [[admins], [payerUser], [groupDetails]] = await Promise.all([
+        conn.query(`SELECT user_id FROM group_members WHERE group_id = ? AND role = 'admin'`, [payment.group_id]),
+        conn.query(`SELECT full_name FROM users WHERE id = ?`, [payment.payer_id]),
+        conn.query(`SELECT name FROM equb_groups WHERE id = ?`, [payment.group_id]),
+      ]);
 
       const payerName = payerUser[0]?.full_name || 'A member';
       const groupName = groupDetails[0]?.name || 'a group';
 
-      for (const admin of admins) {
-        await createNotification(conn, {
+      const notifications = admins
+        .filter((a) => Number(a.user_id) !== Number(req.user.id))
+        .map((admin) => ({
           userId: admin.user_id,
           title: 'Payment received',
           message: `${payerName} completed a Telebirr payment for ${groupName}.`,
           type: 'payment_received',
           relatedGroupId: payment.group_id,
           relatedPaymentId: payment.id,
-        });
-      }
+        }));
 
-      await createNotification(conn, {
+      notifications.push({
         userId: req.user.id,
         title: 'Payment successful',
         message: `Your Telebirr payment for ${groupName} was completed successfully.`,
@@ -266,6 +315,8 @@ router.post(
         relatedGroupId: payment.group_id,
         relatedPaymentId: payment.id,
       });
+
+      await createNotificationsBatch(conn, notifications);
 
       const [updatedPayments] = await conn.query(
         `${basePaymentsQuery()} WHERE p.id = ?`,

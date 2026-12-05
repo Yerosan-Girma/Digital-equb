@@ -1,45 +1,87 @@
 import { Link } from "react-router-dom";
+import { BrandMark } from "../BrandMark";
+import { VisibleMoneyBackdrop } from "./PageHeaderBanner";
+import { useI18n } from "../../providers/I18nProvider";
 
 function FooterSection() {
+  const { t } = useI18n();
+
   return (
-    <footer className="bg-gray-900 text-gray-400 py-6 sm:py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-8">
-          <div className="col-span-2 sm:col-span-1">
-            <Link to="/" className="flex items-center gap-2 mb-3 hover:opacity-80 transition-opacity cursor-pointer">
-              <div className="w-8 h-8 bg-[#1E3A8A] rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold">E</span>
-              </div>
-              <span className="text-white font-semibold">Digital Equb</span>
+    <footer className="relative overflow-hidden bg-[#0F172A] text-slate-200 border-t border-slate-800">
+      <VisibleMoneyBackdrop opacityClass="opacity-35" scrimClass="bg-[#0F172A]/75" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 relative z-10">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+          <div className="col-span-2 md:col-span-1">
+            <Link to="/" className="inline-flex items-center gap-2.5 mb-3 text-white hover:opacity-90 transition-opacity">
+              <BrandMark className="w-8 h-8" inverted />
+              <span className="font-semibold text-base tracking-tight">{t("common.brand")}</span>
             </Link>
-            <p className="text-sm hidden sm:block">Making traditional savings circles accessible to everyone.</p>
+            <p className="text-sm text-slate-200 leading-relaxed max-w-xs">
+              {t("footer.tagline")}
+            </p>
           </div>
+
           <div>
-            <h4 className="text-white font-semibold mb-3 text-sm">Product</h4>
-            <ul className="space-y-1.5 text-sm">
-              <li><Link to="/features" className="hover:text-white transition-colors">Features</Link></li>
-              <li><Link to="/how-it-works" className="hover:text-white transition-colors">How It Works</Link></li>
-              <li><Link to="/pricing" className="hover:text-white transition-colors">Pricing</Link></li>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-white mb-3">
+              {t("footer.platform")}
+            </h2>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <Link to="/features" className="hover:text-white transition-colors">{t("nav.features")}</Link>
+              </li>
+              <li>
+                <Link to="/how-it-works" className="hover:text-white transition-colors">{t("nav.howItWorks")}</Link>
+              </li>
+              <li>
+                <Link to="/pricing" className="hover:text-white transition-colors">{t("nav.pricing")}</Link>
+              </li>
+              <li>
+                <Link to="/signup" className="hover:text-white transition-colors">{t("common.createAccount")}</Link>
+              </li>
             </ul>
           </div>
+
           <div>
-            <h4 className="text-white font-semibold mb-3 text-sm">Company</h4>
-            <ul className="space-y-1.5 text-sm">
-              <li><Link to="/about" className="hover:text-white transition-colors">About</Link></li>
-              <li><Link to="/contact" className="hover:text-white transition-colors">Contact</Link></li>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-white mb-3">
+              {t("footer.company")}
+            </h2>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <Link to="/about" className="hover:text-white transition-colors">{t("nav.about")}</Link>
+              </li>
+              <li>
+                <Link to="/contact" className="hover:text-white transition-colors">{t("nav.contact")}</Link>
+              </li>
+              <li>
+                <Link to="/support" className="hover:text-white transition-colors">{t("nav.support")}</Link>
+              </li>
+              <li>
+                <Link to="/login" className="hover:text-white transition-colors">{t("common.signIn")}</Link>
+              </li>
             </ul>
           </div>
+
           <div>
-            <h4 className="text-white font-semibold mb-3 text-sm">Legal</h4>
-            <ul className="space-y-1.5 text-sm">
-              <li><a href="#" className="hover:text-white transition-colors">Privacy</a></li>
-              <li><a href="#" className="hover:text-white transition-colors">Terms</a></li>
-              <li><a href="#" className="hover:text-white transition-colors">Security</a></li>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-white mb-3">
+              {t("footer.trustLegal")}
+            </h2>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <Link to="/privacy" className="hover:text-white transition-colors">{t("footer.privacyPolicy")}</Link>
+              </li>
+              <li>
+                <Link to="/terms" className="hover:text-white transition-colors">{t("footer.termsOfService")}</Link>
+              </li>
+              <li>
+                <Link to="/security" className="hover:text-white transition-colors">{t("footer.securityAudit")}</Link>
+              </li>
             </ul>
           </div>
         </div>
-        <div className="border-t border-gray-800 mt-6 sm:mt-8 pt-4 sm:pt-8 text-center text-xs sm:text-sm">
-          <p>&copy; 2026 Digital Equb. All rights reserved.</p>
+
+        <div className="border-t border-white/15 mt-10 pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-200 text-center sm:text-left">
+          <p>{t("footer.rights", { year: new Date().getFullYear() })}</p>
+          <p>{t("footer.builtFor")}</p>
         </div>
       </div>
     </footer>

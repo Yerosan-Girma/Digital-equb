@@ -1,252 +1,231 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Mail, Phone, MapPin, Clock, CheckCircle2, ArrowRight } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "../ui/button";
-import { Card, CardContent } from "../ui/card";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
 import { apiRequest } from "../../lib/api";
+import { useI18n } from "../../providers/I18nProvider";
 
-function ContactSection() {
+function ContactSection({ showCtaBanner = true }) {
+  const { t } = useI18n();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSent, setIsSent] = useState(false);
+  const [formError, setFormError] = useState("");
   const [formData, setFormData] = useState({ name: "", email: "", message: "" });
 
-  const isFormValid = formData.email.includes("@") && formData.email.includes(".") && formData.message.trim().length > 5;
+  const isFormValid =
+    formData.email.includes("@") &&
+    formData.email.includes(".") &&
+    formData.message.trim().length >= 6;
 
-  const handleSubmit = async (e) => {
+  async function handleSubmit(e) {
     e.preventDefault();
-    if (!isFormValid) return;
-    
+    if (!isFormValid) {
+      setFormError(t("contact.validationError"));
+      return;
+    }
+
+    setFormError("");
     setIsSubmitting(true);
     try {
-      const data = await apiRequest('/api/contact', {
-        method: 'POST',
+      const data = await apiRequest("/api/contact", {
+        method: "POST",
         body: formData,
-        skipCache: true
+        skipCache: true,
       });
-      
+
       if (data.success) {
         setIsSent(true);
         setFormData({ name: "", email: "", message: "" });
-        setTimeout(() => setIsSent(false), 5000);
+        toast.success(t("contact.sentTitle"));
       } else {
-        throw new Error(data.message || 'Failed to send message');
+        throw new Error(data.message || "Failed to send message");
       }
     } catch (error) {
-      window.alert(error.message || "Failed to send message. Please try again later.");
+      const msg = error.message || "Failed to send message. Please try again.";
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }
 
   return (
     <>
-      <section id="contact" className="py-20 bg-white">
+      <section id="contact" className="py-16 lg:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
-              Get in Touch
-            </h2>
-            <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-              Have questions about Digital Equb? We'd love to hear from you.
-            </p>
-          </div>
+          <div className="grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            <div className="lg:col-span-5 space-y-8">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1E3A8A] mb-2">
+                  {t("contact.eyebrow")}
+                </p>
+                <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+                  {t("contact.title")}
+                </h2>
+                <p className="mt-3 text-base text-slate-600 leading-relaxed">
+                  {t("contact.subtitle")}
+                </p>
+              </div>
 
-          <div className="grid lg:grid-cols-2 gap-12">
-            {/* Contact Form */}
-            <Card className="shadow-lg">
-              <CardContent className="p-8">
-                {isSent ? (
-                  <div className="text-center py-8">
-                    <div className="text-green-500 text-5xl mb-4">✓</div>
-                    <h3 className="text-xl font-semibold text-gray-900 mb-2">
-                      Message Sent!
-                    </h3>
-                    <p className="text-gray-600">
-                      We'll get back to you within 24 hours.
-                    </p>
+              <div className="divide-y divide-slate-200 border-t border-b border-slate-200 text-sm">
+                <div className="py-4 flex items-start gap-3">
+                  <Mail className="w-4 h-4 text-[#1E3A8A] mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-medium text-slate-900">{t("contact.emailLabel")}</p>
+                    <p className="text-slate-600">support@digitalequb.com</p>
                   </div>
-                ) : (
-                  <form onSubmit={handleSubmit} className="space-y-6">
-                    <div>
-                      <Label htmlFor="name" className="text-gray-700">Name</Label>
+                </div>
+                <div className="py-4 flex items-start gap-3">
+                  <Phone className="w-4 h-4 text-[#1E3A8A] mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-medium text-slate-900">{t("contact.phoneLabel")}</p>
+                    <p className="text-slate-600">+251 972 467 962</p>
+                  </div>
+                </div>
+                <div className="py-4 flex items-start gap-3">
+                  <MapPin className="w-4 h-4 text-[#1E3A8A] mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-medium text-slate-900">{t("contact.officeLabel")}</p>
+                    <p className="text-slate-600">{t("contact.officeValue")}</p>
+                  </div>
+                </div>
+                <div className="py-4 flex items-start gap-3">
+                  <Clock className="w-4 h-4 text-[#1E3A8A] mt-0.5 shrink-0" />
+                  <div className="w-full space-y-1">
+                    <p className="font-medium text-slate-900">{t("contact.hoursLabel")}</p>
+                    <div className="flex justify-between gap-2 text-slate-600">
+                      <span>{t("contact.monFri")}</span>
+                      <span className="font-medium text-slate-800">9:00 AM – 6:00 PM EAT</span>
+                    </div>
+                    <div className="flex justify-between gap-2 text-slate-600">
+                      <span>{t("contact.saturday")}</span>
+                      <span className="font-medium text-slate-800">10:00 AM – 2:00 PM EAT</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-[#F8FAFC] p-5 sm:p-8">
+              {isSent ? (
+                <div className="text-center py-10 space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-slate-900">{t("contact.sentTitle")}</h3>
+                  <p className="text-sm text-slate-600 max-w-sm mx-auto">{t("contact.sentBody")}</p>
+                  <Button variant="outline" onClick={() => setIsSent(false)} className="mt-2 bg-white">
+                    {t("contact.sendAnother")}
+                  </Button>
+                </div>
+              ) : (
+                <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+                  {formError && (
+                    <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
+                      {formError}
+                    </div>
+                  )}
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="contact-name" className="text-slate-700 text-sm font-medium">
+                        {t("contact.fullName")}
+                      </Label>
                       <Input
-                        id="name"
+                        id="contact-name"
                         type="text"
-                        placeholder="Your name"
+                        placeholder={t("contact.namePlaceholder")}
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                        className="mt-1"
+                        className="h-11 bg-white border-slate-200"
                         required
                       />
                     </div>
-
-                    <div>
-                      <Label htmlFor="email" className="text-gray-700">Email</Label>
+                    <div className="space-y-2">
+                      <Label htmlFor="contact-email" className="text-slate-700 text-sm font-medium">
+                        {t("contact.emailAddress")}
+                      </Label>
                       <Input
-                        id="email"
+                        id="contact-email"
                         type="email"
-                        placeholder="Enter your Email"
+                        placeholder="you@example.com"
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                        className="mt-1"
+                        className="h-11 bg-white border-slate-200"
                         required
                       />
-                    </div>
-
-                    <div>
-                      <Label htmlFor="message" className="text-gray-700">Message</Label>
-                      <textarea
-                        id="message"
-                        rows={4}
-                        placeholder="How can we help you?"
-                        value={formData.message}
-                        onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                        className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        required
-                      />
-                    </div>
-
-                    <Button
-                      type="submit"
-                      disabled={!isFormValid || isSubmitting}
-                      className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3"
-                    >
-                      {isSubmitting ? "Sending..." : "Send Message"}
-                    </Button>
-                  </form>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Contact Info */}
-            <div className="space-y-8">
-              <Card className="shadow-lg">
-                <CardContent className="p-8">
-                  <h3 className="text-xl font-semibold text-gray-900 mb-6">
-                    Contact Information
-                  </h3>
-                  <div className="space-y-4">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                        <span className="text-blue-600">📧</span>
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900">Email</p>
-                        <p className="text-gray-600">support@digitalequb.com</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                        <span className="text-blue-600">📱</span>
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900">Phone</p>
-                        <p className="text-gray-600">+251 972467962</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                        <span className="text-blue-600">📍</span>
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900">Office</p>
-                        <p className="text-gray-600">Arsi, Asella</p>
-                      </div>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
 
-              <Card className="shadow-lg">
-                <CardContent className="p-8">
-                  <h3 className="text-xl font-semibold text-gray-900 mb-4">
-                    Business Hours
-                  </h3>
                   <div className="space-y-2">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Monday - Friday</span>
-                      <span className="text-gray-900">9:00 AM - 6:00 PM</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Saturday</span>
-                      <span className="text-gray-900">10:00 AM - 2:00 PM</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Sunday</span>
-                      <span className="text-gray-900">Closed</span>
-                    </div>
+                    <Label htmlFor="contact-message" className="text-slate-700 text-sm font-medium">
+                      {t("contact.message")}
+                    </Label>
+                    <Textarea
+                      id="contact-message"
+                      rows={4}
+                      placeholder={t("contact.messagePlaceholder")}
+                      value={formData.message}
+                      onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                      className="bg-white border-slate-200 resize-none"
+                      required
+                    />
                   </div>
-                </CardContent>
-              </Card>
+
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full sm:w-auto px-6 h-11 bg-[#1E3A8A] hover:bg-[#1E3A8A]/90 text-white"
+                  >
+                    {isSubmitting ? t("contact.sending") : t("contact.sendMessage")}
+                  </Button>
+                </form>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-20 bg-gradient-to-r from-[#1E3A8A] to-[#3B82F6] text-white">
-        <div className="max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">
-            Ready to Start Saving?
-          </h2>
-          <p className="text-xl mb-8 text-blue-100">
-            Join thousands of Ethiopians building their financial future together
-          </p>
-          <Link to="/login">
-            <Button 
-              size="lg" 
-              className="bg-white text-[#1E3A8A] hover:bg-gray-100 px-8 py-6 text-lg"
-            >
-              Create Free Account
-            </Button>
-          </Link>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="bg-gray-900 text-gray-400 py-6 sm:py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-8">
-            <div className="col-span-2 sm:col-span-1">
-              <Link to="/" className="flex items-center gap-2 mb-3 hover:opacity-80 transition-opacity cursor-pointer">
-                <div className="w-8 h-8 bg-[#1E3A8A] rounded-lg flex items-center justify-center">
-                  <span className="text-white font-bold">E</span>
-                </div>
-                <span className="text-white font-semibold">Digital Equb</span>
+      {showCtaBanner && (
+        <section className="relative overflow-hidden py-16 lg:py-20 bg-[#0F172A] text-white border-t border-slate-800">
+          <img
+            src="/images/equb-money.jpg"
+            alt=""
+            aria-hidden="true"
+            width={840}
+            height={630}
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-45 pointer-events-none select-none"
+          />
+          <div className="absolute inset-0 bg-[#0F172A]/68 pointer-events-none" aria-hidden="true" />
+          <div className="max-w-4xl mx-auto text-center px-4 sm:px-6 lg:px-8 relative z-10">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3">
+              {t("contact.ctaTitle")}
+            </h2>
+            <p className="text-base sm:text-lg text-slate-200 mb-7 max-w-2xl mx-auto">
+              {t("contact.ctaSubtitle")}
+            </p>
+            <div className="flex flex-col sm:flex-row justify-center gap-3">
+              <Link to="/signup">
+                <Button size="lg" className="w-full sm:w-auto h-12 px-7 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold">
+                  {t("common.createFreeAccount")}
+                  <ArrowRight className="w-4 h-4 ml-2" />
+                </Button>
               </Link>
-              <p className="text-sm hidden sm:block">Making traditional savings circles accessible to everyone.</p>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-3 text-sm">Product</h4>
-              <ul className="space-y-1.5 text-sm">
-                <li><Link to="/features" className="hover:text-white transition-colors">Features</Link></li>
-                <li><Link to="/how-it-works" className="hover:text-white transition-colors">How It Works</Link></li>
-                <li><Link to="/pricing" className="hover:text-white transition-colors">Pricing</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-3 text-sm">Company</h4>
-              <ul className="space-y-1.5 text-sm">
-                <li><Link to="/about" className="hover:text-white transition-colors">About</Link></li>
-                <li><Link to="/contact" className="hover:text-white transition-colors">Contact</Link></li>
-                <li><Link to="/support" className="hover:text-white transition-colors">Support</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="text-white font-semibold mb-3 text-sm">Legal</h4>
-              <ul className="space-y-1.5 text-sm">
-                <li><a href="#" className="hover:text-white transition-colors">Privacy</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Terms</a></li>
-                <li><a href="#" className="hover:text-white transition-colors">Security</a></li>
-              </ul>
+              <Link to="/login">
+                <Button size="lg" variant="outline" className="w-full sm:w-auto h-12 px-7 border-white/25 bg-white/10 hover:bg-white/15 text-white">
+                  {t("common.signIn")}
+                </Button>
+              </Link>
             </div>
           </div>
-          <div className="border-t border-gray-800 mt-6 sm:mt-8 pt-4 sm:pt-8 text-center text-xs sm:text-sm">
-            <p>&copy; 2026 Digital Equb. All rights reserved.</p>
-          </div>
-        </div>
-      </footer>
+        </section>
+      )}
     </>
   );
 }

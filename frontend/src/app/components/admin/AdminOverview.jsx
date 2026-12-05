@@ -1,153 +1,152 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
-import { Users, UsersRound, CreditCard, BarChart3, Home } from "lucide-react";
+import { Users, UsersRound, CreditCard, FileText, ArrowRight, Activity } from "lucide-react";
+import { formatBirr, formatRelativeTime } from "../../lib/format";
+import { useI18n } from "../../providers/I18nProvider";
 
-function AdminOverview({ stats, setActiveTab }) {
+const ACTIVITY_LABELS = {
+  user_signup: { label: "New member registered", tab: "users", icon: Users, color: "text-[#1E3A8A]" },
+  group_created: { label: "New Equb group created", tab: "groups", icon: UsersRound, color: "text-emerald-700" },
+  payment_completed: { label: "Contribution completed", tab: "payments", icon: CreditCard, color: "text-indigo-700" },
+};
+
+function AdminOverview({ stats, analytics, recentActivity = [], setActiveTab }) {
+  const { t } = useI18n();
+  const groupStats = analytics?.group_stats || {};
+  const paymentStats = analytics?.payment_stats || {};
+  const payoutStats = analytics?.payout_stats || {};
+
+  const modules = [
+    {
+      tab: "users",
+      icon: Users,
+      title: t("admin.modules.usersTitle"),
+      desc: t("admin.modules.usersDesc", { count: stats.totalUsers }),
+    },
+    {
+      tab: "groups",
+      icon: UsersRound,
+      title: t("admin.modules.groupsTitle"),
+      desc: t("admin.modules.groupsDesc", { count: stats.totalGroups }),
+    },
+    {
+      tab: "payments",
+      icon: CreditCard,
+      title: t("admin.modules.paymentsTitle"),
+      desc: t("admin.modules.paymentsDesc", { count: stats.totalPayments }),
+    },
+    {
+      tab: "audit",
+      icon: FileText,
+      title: t("admin.modules.auditTitle"),
+      desc: t("admin.modules.auditDesc"),
+    },
+  ];
+
+  const healthRows = [
+    { label: "Open Groups (Accepting Members)", value: Number(groupStats.open_groups || 0) },
+    { label: "Active Groups (In Cycle)", value: Number(groupStats.active_groups || 0) },
+    { label: "Completed Groups", value: Number(groupStats.completed_groups || 0) },
+    { label: "Completed Contributions", value: Number(paymentStats.completed_payments || 0) },
+    { label: "Pending Contributions", value: Number(paymentStats.pending_payments || 0) },
+    { label: "Refunded Payments", value: Number(paymentStats.refunded_payments || 0) },
+    { label: "Total Paid Out to Winners", value: formatBirr(payoutStats.total_paid_out || 0) },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Stats Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Users</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalUsers}</div>
-            <p className="text-xs text-muted-foreground">
-              {stats.activeUsers} active users
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Groups</CardTitle>
-            <UsersRound className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalGroups}</div>
-            <p className="text-xs text-muted-foreground">
-              {stats.activeGroups} active groups
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Payments</CardTitle>
-            <CreditCard className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats.totalPayments}</div>
-            <p className="text-xs text-muted-foreground">
-              {stats.pendingPayments} pending
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-            <BarChart3 className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">${stats.totalRevenue.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground">
-              Total contribution value
-            </p>
-          </CardContent>
-        </Card>
+      {/* Unified Quick Navigation Bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-200 rounded-xl border border-slate-200 overflow-hidden">
+        {modules.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.tab}
+              type="button"
+              onClick={() => setActiveTab(item.tab)}
+              className="bg-white p-4 text-left hover:bg-slate-50 transition-colors flex items-start justify-between gap-3 group"
+            >
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <Icon className="w-4 h-4 text-[#1E3A8A] shrink-0" />
+                  <span className="text-sm font-semibold text-slate-900">{item.title}</span>
+                </div>
+                <p className="text-xs text-slate-500 truncate">{item.desc}</p>
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#1E3A8A] shrink-0 mt-0.5 transition-colors" />
+            </button>
+          );
+        })}
       </div>
 
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Quick Actions</CardTitle>
-          <CardDescription>
-            Common administrative tasks
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <Button
-              variant="outline"
-              className="flex flex-col items-center justify-center h-32"
-              onClick={() => setActiveTab('users')}
-            >
-              <Users className="h-8 w-8 mb-2" />
-              <span>Manage Users</span>
-              <p className="text-xs text-gray-500 mt-1">View, edit, ban users</p>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="flex flex-col items-center justify-center h-32"
-              onClick={() => setActiveTab('groups')}
-            >
-              <UsersRound className="h-8 w-8 mb-2" />
-              <span>Manage Groups</span>
-              <p className="text-xs text-gray-500 mt-1">View, edit, close groups</p>
-            </Button>
-
-            <Button
-              variant="outline"
-              className="flex flex-col items-center justify-center h-32"
-              onClick={() => setActiveTab('payments')}
-            >
-              <CreditCard className="h-8 w-8 mb-2" />
-              <span>Manage Payments</span>
-              <p className="text-xs text-gray-500 mt-1">View, refund payments</p>
-            </Button>
+      {/* Unified Breakdown & Live Activity Ledger */}
+      <div className="grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="lg:col-span-5">
+          <div className="px-4 sm:px-5 py-4 border-b border-slate-100">
+            <h2 className="text-base font-semibold text-slate-900">{t("admin.breakdownTitle")}</h2>
+            <p className="text-xs text-slate-500">{t("admin.breakdownSub")}</p>
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Recent Activity */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent Activity</CardTitle>
-          <CardDescription>
-            Latest platform activities
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 rounded-lg gap-3">
-              <div className="flex items-center space-x-3">
-                <Users className="h-5 w-5 text-blue-600" />
-                <div>
-                  <p className="font-medium">New user registration</p>
-                  <p className="text-sm text-gray-500">2 minutes ago</p>
-                </div>
+          <div className="divide-y divide-slate-100 px-4 sm:px-5 text-sm">
+            {healthRows.map((row) => (
+              <div key={row.label} className="flex items-center justify-between gap-2 py-3">
+                <span className="text-slate-600">{row.label}</span>
+                <span className="font-semibold text-slate-900 tabular-nums shrink-0">{row.value}</span>
               </div>
-              <Button variant="ghost" size="sm" className="w-full sm:w-auto">View</Button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 rounded-lg gap-3">
-              <div className="flex items-center space-x-3">
-                <UsersRound className="h-5 w-5 text-green-600" />
-                <div>
-                  <p className="font-medium">New group created</p>
-                  <p className="text-sm text-gray-500">15 minutes ago</p>
-                </div>
-              </div>
-              <Button variant="ghost" size="sm" className="w-full sm:w-auto">View</Button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-gray-50 rounded-lg gap-3">
-              <div className="flex items-center space-x-3">
-                <CreditCard className="h-5 w-5 text-purple-600" />
-                <div>
-                  <p className="font-medium">Payment completed</p>
-                  <p className="text-sm text-gray-500">1 hour ago</p>
-                </div>
-              </div>
-              <Button variant="ghost" size="sm" className="w-full sm:w-auto">View</Button>
-            </div>
+            ))}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+
+        <div className="lg:col-span-7">
+          <div className="px-4 sm:px-5 py-4 border-b border-slate-100">
+            <h2 className="text-base font-semibold text-slate-900">{t("admin.activityTitle")}</h2>
+            <p className="text-xs text-slate-500">{t("admin.activitySub")}</p>
+          </div>
+          <div className="divide-y divide-slate-100 px-4 sm:px-5 max-h-96 overflow-y-auto">
+            {recentActivity.length === 0 ? (
+              <div className="py-10 text-center text-slate-500">
+                <Activity className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                <p className="text-sm font-medium text-slate-700">{t("admin.noActivity")}</p>
+              </div>
+            ) : (
+              recentActivity.slice(0, 10).map((item, idx) => {
+                const meta = ACTIVITY_LABELS[item.type] || {
+                  label: item.type,
+                  tab: "overview",
+                  icon: Activity,
+                  color: "text-slate-700",
+                };
+                const Icon = meta.icon;
+                return (
+                  <div
+                    key={`${item.type}-${item.timestamp}-${idx}`}
+                    className="flex items-center justify-between gap-3 py-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${meta.color}`} />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900 truncate">
+                          {meta.label}
+                          {item.user_name ? ` · ${item.user_name}` : ""}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {item.user_email || ""} &middot; {formatRelativeTime(item.timestamp)}
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-xs text-[#1E3A8A]"
+                      onClick={() => setActiveTab(meta.tab)}
+                    >
+                      {t("common.inspect")}
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

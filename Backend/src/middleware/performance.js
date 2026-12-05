@@ -1,42 +1,35 @@
+const isDev = process.env.NODE_ENV === 'development';
+
 const performanceMiddleware = (req, res, next) => {
-  const start = Date.now();
-  const startTime = process.hrtime && process.hrtime.bigint ? process.hrtime.bigint() : Date.now();
-  
-  // Add performance tracking to response
-  res.on('finish', () => {
-    const end = process.hrtime && process.hrtime.bigint ? process.hrtime.bigint() : Date.now();
-    const duration = Date.now() - start;
-    const durationNanos = process.hrtime && process.hrtime.bigint ? Number(end - startTime) / 1000000 : duration; // Convert to milliseconds
-    
-    // Log performance data
-    console.log(`🚀 ${req.method} ${req.originalUrl} - ${duration}ms - ${res.statusCode}`);
-    
-    // Warn on slow requests
-    if (duration > 500) {
-      console.warn(`⚠️  SLOW REQUEST: ${req.method} ${req.originalUrl} took ${duration}ms`);
-    }
-    
-    // Critical warnings for very slow requests
-    if (duration > 2000) {
-      console.error(`🚨 CRITICAL: ${req.method} ${req.originalUrl} took ${duration}ms`);
-    }
-    
-    // Add performance headers (only if headers not already sent)
+  const startTime = process.hrtime.bigint();
+
+  // Set X-Response-Time right before headers are flushed so clients actually receive it
+  const originalWriteHead = res.writeHead;
+  res.writeHead = function writeHeadWithTiming(...args) {
     if (!res.headersSent) {
-      res.set('X-Response-Time', `${duration}ms`);
-      res.set('X-Response-Time-Nanos', `${durationNanos.toFixed(3)}ms`);
+      const elapsedMs = Number(process.hrtime.bigint() - startTime) / 1_000_000;
+      res.setHeader('X-Response-Time', `${elapsedMs.toFixed(1)}ms`);
     }
-    
-    // Log in development mode
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`📊 Performance: ${req.method} ${req.originalUrl}`);
-      console.log(`   Duration: ${duration}ms`);
-      console.log(`   Status: ${res.statusCode}`);
-      console.log(`   Content-Length: ${res.get('Content-Length') || 'unknown'}`);
-      console.log(`   User-Agent: ${req.get('User-Agent') || 'unknown'}`);
+    return originalWriteHead.apply(this, args);
+  };
+
+  res.on('finish', () => {
+    const duration = Number(process.hrtime.bigint() - startTime) / 1_000_000;
+    performanceMetrics.addRequest(req, duration, res.statusCode);
+
+    if (isDev) {
+      console.log(`${req.method} ${req.originalUrl} - ${duration.toFixed(1)}ms - ${res.statusCode}`);
+    }
+
+    if (duration > 500) {
+      console.warn(`SLOW REQUEST: ${req.method} ${req.originalUrl} took ${duration.toFixed(1)}ms`);
+    }
+
+    if (duration > 2000) {
+      console.error(`CRITICAL SLOW REQUEST: ${req.method} ${req.originalUrl} took ${duration.toFixed(1)}ms`);
     }
   });
-  
+
   next();
 };
 
@@ -53,13 +46,13 @@ const createPerformancePool = (pool) => {
       .then(result => {
         const duration = Date.now() - start;
         
-        // Log all queries in development
-        if (process.env.NODE_ENV === 'development') {
+        // Log all queries only in development
+        if (isDev) {
           console.log(`🗄️  DB Query (${duration}ms): ${queryType}`);
           console.log(`   SQL: ${query.toString().substring(0, 100)}...`);
         }
         
-        // Warn on slow queries
+        // Warn on slow queries (both envs)
         if (duration > 100) {
           console.warn(`⚠️  SLOW QUERY (${duration}ms): ${queryType}`);
           console.warn(`   SQL: ${query.toString().substring(0, 200)}...`);
@@ -111,14 +104,16 @@ const memoryMonitor = () => {
   const total = require('os').totalmem();
   const free = require('os').freemem();
   
-  console.log(`💾 Memory Usage:`);
-  console.log(`   RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
-  console.log(`   Heap Used: ${Math.round(used.heapUsed / 1024 / 1024)}MB`);
-  console.log(`   Heap Total: ${Math.round(used.heapTotal / 1024 / 1024)}MB`);
-  console.log(`   System Free: ${Math.round(free / 1024 / 1024)}MB`);
-  console.log(`   System Total: ${Math.round(total / 1024 / 1024)}MB`);
+  if (isDev) {
+    console.log(`💾 Memory Usage:`);
+    console.log(`   RSS: ${Math.round(used.rss / 1024 / 1024)}MB`);
+    console.log(`   Heap Used: ${Math.round(used.heapUsed / 1024 / 1024)}MB`);
+    console.log(`   Heap Total: ${Math.round(used.heapTotal / 1024 / 1024)}MB`);
+    console.log(`   System Free: ${Math.round(free / 1024 / 1024)}MB`);
+    console.log(`   System Total: ${Math.round(total / 1024 / 1024)}MB`);
+  }
   
-  // Warn on high memory usage
+  // Warn on high memory usage (both envs)
   if (used.heapUsed > 500 * 1024 * 1024) { // 500MB
     console.warn(`⚠️  High memory usage: ${Math.round(used.heapUsed / 1024 / 1024)}MB`);
   }

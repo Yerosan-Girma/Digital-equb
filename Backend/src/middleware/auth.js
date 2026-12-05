@@ -14,45 +14,79 @@ function getBearerToken(req) {
   return token;
 }
 
-async function getRolesAndPermissions(userId) {
+// Optimized: single JOIN query instead of 2 sequential queries.
+// Before: query 1 fetches user, query 2 fetches roles/permissions separately.
+// After: one query with LEFT JOINs fetches everything at once.
+async function getUserWithRoles(userId) {
   try {
     const [rows] = await pool.execute(`
-      SELECT 
-        r.name as role_name,
-        r.permissions as role_permissions
-      FROM user_roles ur
-      JOIN roles r ON ur.role_id = r.id
-      WHERE ur.user_id = ?
+      SELECT
+        u.id, u.email, u.full_name, u.is_active,
+        r.name AS role_name,
+        r.permissions AS role_permissions
+      FROM users u
+      LEFT JOIN user_roles ur ON ur.user_id = u.id
+      LEFT JOIN roles r ON ur.role_id = r.id
+      WHERE u.id = ? AND u.is_active = 1
     `, [userId]);
 
-    const roles = rows.map((row) => row.role_name);
-    const permissions = [];
-
-    rows.forEach((row) => {
-      try {
-        const rolePermissions = typeof row.role_permissions === 'string'
-          ? JSON.parse(row.role_permissions)
-          : row.role_permissions;
-        if (Array.isArray(rolePermissions)) {
-          permissions.push(...rolePermissions);
-        }
-      } catch (error) {
-        console.error('Error parsing permissions JSON:', error);
-      }
-    });
-
-    return {
-      roles,
-      permissions: [...new Set(permissions)],
-    };
-  } catch (error) {
-    if (error.code === 'ER_NO_SUCH_TABLE') {
-      console.warn('RBAC tables are missing; continuing with no roles for user:', userId);
-      return { roles: [], permissions: [] };
+    if (rows.length === 0) {
+      return null;
     }
 
+    // Aggregate roles and permissions from the denormalized result rows
+    const user = {
+      id: rows[0].id,
+      email: rows[0].email,
+      full_name: rows[0].full_name,
+      is_active: rows[0].is_active,
+    };
+
+    const roles = [];
+    const permissions = [];
+
+    for (const row of rows) {
+      if (row.role_name && !roles.includes(row.role_name)) {
+        roles.push(row.role_name);
+      }
+      if (row.role_permissions) {
+        try {
+          const parsed = typeof row.role_permissions === 'string'
+            ? JSON.parse(row.role_permissions)
+            : row.role_permissions;
+          if (Array.isArray(parsed)) {
+            for (const perm of parsed) {
+              if (!permissions.includes(perm)) {
+                permissions.push(perm);
+              }
+            }
+          }
+        } catch {
+          // ignore malformed permissions JSON
+        }
+      }
+    }
+
+    return { user, roles, permissions };
+  } catch (error) {
+    if (error.code === 'ER_NO_SUCH_TABLE') {
+      // RBAC tables not yet migrated — degrade gracefully
+      const [users] = await pool.execute(
+        'SELECT id, email, full_name, is_active FROM users WHERE id = ? AND is_active = 1',
+        [userId]
+      );
+      if (users.length === 0) return null;
+      return { user: users[0], roles: [], permissions: [] };
+    }
     throw error;
   }
+}
+
+// Keep the old export for any utility code that calls it directly
+async function getRolesAndPermissions(userId) {
+  const result = await getUserWithRoles(userId);
+  if (!result) return { roles: [], permissions: [] };
+  return { roles: result.roles, permissions: result.permissions };
 }
 
 const authenticate = async (req, res, next) => {
@@ -76,8 +110,6 @@ const authenticate = async (req, res, next) => {
       return next(err);
     }
 
-    console.error(`[Auth] Verification failed: ${err.name} - ${err.message}`);
-    
     const message = err.name === 'TokenExpiredError'
       ? 'Your session has expired. Please login again.'
       : 'Invalid session token. Please login again.';
@@ -89,25 +121,20 @@ const authenticate = async (req, res, next) => {
   }
 
   try {
-    const [users] = await pool.execute(
-      'SELECT id, email, full_name, is_active FROM users WHERE id = ? AND is_active = 1',
-      [decoded.id]
-    );
+    const result = await getUserWithRoles(decoded.id);
 
-    if (users.length === 0) {
+    if (!result) {
       return res.status(401).json({ success: false, message: 'User account is not active' });
     }
 
-    const access = await getRolesAndPermissions(decoded.id);
-
     req.user = {
       ...decoded,
-      id: users[0].id,
-      email: users[0].email,
-      full_name: users[0].full_name,
-      roles: access.roles,
-      permissions: access.permissions,
-      isAdmin: access.roles.includes('admin'),
+      id: result.user.id,
+      email: result.user.email,
+      full_name: result.user.full_name,
+      roles: result.roles,
+      permissions: result.permissions,
+      isAdmin: result.roles.includes('admin'),
     };
 
     return next();

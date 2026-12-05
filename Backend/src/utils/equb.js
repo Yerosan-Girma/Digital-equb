@@ -7,7 +7,7 @@ function addFrequency(dateValue, frequency, steps = 1) {
   }
 
   if (frequency === "weekly") {
-    date.setDate(date.getDate() + (7 * steps));
+    date.setDate(date.getDate() + 7 * steps);
     return date;
   }
 
@@ -43,13 +43,50 @@ async function createNotification(
 }
 
 async function createNotificationsForUsers(conn, userIds, payload) {
-  if (!userIds.length) {
+  const uniqueIds = [...new Set((userIds || []).filter(Boolean))];
+  if (!uniqueIds.length) {
     return;
   }
 
-  for (const userId of userIds) {
-    await createNotification(conn, { ...payload, userId });
+  const now = new Date();
+  const values = uniqueIds.map((userId) => [
+    userId,
+    payload.title,
+    payload.message,
+    payload.type || "system",
+    payload.relatedGroupId || null,
+    payload.relatedPaymentId || null,
+    now,
+  ]);
+
+  await conn.query(
+    `INSERT INTO notifications (user_id, title, message, type, related_group_id, related_payment_id, created_at)
+     VALUES ?`,
+    [values]
+  );
+}
+
+async function createNotificationsBatch(conn, items) {
+  if (!items || !items.length) {
+    return;
   }
+
+  const now = new Date();
+  const values = items.map((item) => [
+    item.userId,
+    item.title,
+    item.message,
+    item.type || "system",
+    item.relatedGroupId || null,
+    item.relatedPaymentId || null,
+    now,
+  ]);
+
+  await conn.query(
+    `INSERT INTO notifications (user_id, title, message, type, related_group_id, related_payment_id, created_at)
+     VALUES ?`,
+    [values]
+  );
 }
 
 async function getGroupById(conn, groupId) {
@@ -98,25 +135,17 @@ async function getGroupMembers(conn, groupId) {
 }
 
 async function getCurrentRound(conn, groupId) {
-  try {
-    console.log('Getting current round for group:', groupId);
-    
-    const [rows] = await conn.query(
-      `SELECT r.*, u.full_name AS winner_name
-       FROM equb_rounds r
-       LEFT JOIN users u ON u.id = r.winner_id
-       WHERE r.group_id = ? AND r.status IN ('collecting', 'winner_selected')
-       ORDER BY r.round_number DESC
-       LIMIT 1`,
-      [groupId]
-    );
+  const [rows] = await conn.query(
+    `SELECT r.*, u.full_name AS winner_name
+     FROM equb_rounds r
+     LEFT JOIN users u ON u.id = r.winner_id
+     WHERE r.group_id = ? AND r.status IN ('collecting', 'winner_selected')
+     ORDER BY r.round_number DESC
+     LIMIT 1`,
+    [groupId]
+  );
 
-    console.log('Current round query result:', rows);
-    return rows[0] || null;
-  } catch (error) {
-    console.error('Error in getCurrentRound:', error);
-    throw error;
-  }
+  return rows[0] || null;
 }
 
 async function getRoundById(conn, roundId) {
@@ -151,37 +180,26 @@ async function createRound(conn, group, roundNumber) {
 }
 
 async function ensureCurrentRound(conn, groupId) {
-  try {
-    console.log('Ensuring current round for group:', groupId);
-    
-    let group = await getGroupById(conn, groupId);
-    if (!group) {
-      console.error('Group not found:', groupId);
-      return null;
-    }
-    
-    if (group.status !== "active" && group.status !== "open") {
-      console.error('Group is not active or open:', group.status);
-      return null;
-    }
-
-    console.log('Group status:', group.status);
-    console.log('Current round number:', group.current_round_number);
-
-    const round = await getCurrentRound(conn, groupId);
-    if (!round) {
-      console.log('No active round found, creating new round');
-      const newRound = await createRound(conn, group, (group.current_round_number || 0) + 1);
-      return newRound;
-    }
-
-    console.log('Current round found:', round);
-    return round;
-  } catch (error) {
-    console.error('Error in ensureCurrentRound:', error);
-    console.error('Stack trace:', error.stack);
-    throw error;
+  const group = await getGroupById(conn, groupId);
+  if (!group) {
+    return null;
   }
+
+  if (group.status !== "active" && group.status !== "open") {
+    return null;
+  }
+
+  const round = await getCurrentRound(conn, groupId);
+  if (!round) {
+    const [maxRoundRows] = await conn.query(
+      `SELECT COALESCE(MAX(round_number), 0) AS max_round FROM equb_rounds WHERE group_id = ?`,
+      [groupId]
+    );
+    const nextNumber = Number(maxRoundRows[0]?.max_round || 0) + 1;
+    return createRound(conn, group, nextNumber);
+  }
+
+  return round;
 }
 
 async function ensureRoundPaymentsForMembers(
@@ -189,82 +207,89 @@ async function ensureRoundPaymentsForMembers(
   group,
   { roundId, roundNumber, dueDate, onlyUserId = null }
 ) {
-  const members = await getGroupMembers(conn, group.id);
-
-  for (const member of members) {
-    if (onlyUserId && Number(member.user_id) !== Number(onlyUserId)) {
-      continue;
-    }
-
-    const [existing] = await conn.query(
-      `SELECT id
-       FROM payments
-       WHERE group_id = ? AND payer_id = ? AND round_id = ?
-       LIMIT 1`,
-      [group.id, member.user_id, roundId]
-    );
-
-    if (existing.length > 0) {
-      continue;
-    }
-
-    await conn.query(
-      `INSERT INTO payments (
-        group_id,
-        payer_id,
-        round_id,
-        round_number,
-        amount,
-        status,
-        payment_method,
-        due_date,
-        simulation_status,
-        created_at
-      )
-      VALUES (?, ?, ?, ?, ?, 'pending', 'telebirr', ?, 'initiated', NOW())`,
-      [group.id, member.user_id, roundId, roundNumber, group.contribution_amount, dueDate]
-    );
+  const params = [
+    roundId,
+    roundNumber,
+    group.contribution_amount,
+    dueDate,
+    roundId,
+    group.id,
+  ];
+  let userFilter = "";
+  if (onlyUserId) {
+    userFilter = " AND gm.user_id = ?";
+    params.push(onlyUserId);
   }
+
+  await conn.query(
+    `INSERT INTO payments (
+       group_id,
+       payer_id,
+       round_id,
+       round_number,
+       amount,
+       status,
+       payment_method,
+       due_date,
+       simulation_status,
+       created_at
+     )
+     SELECT
+       gm.group_id,
+       gm.user_id,
+       ?,
+       ?,
+       ?,
+       'pending',
+       'telebirr',
+       ?,
+       'initiated',
+       NOW()
+     FROM group_members gm
+     LEFT JOIN payments p
+       ON p.group_id = gm.group_id
+      AND p.payer_id = gm.user_id
+      AND p.round_id = ?
+     WHERE gm.group_id = ?${userFilter} AND p.id IS NULL`,
+    params
+  );
 }
 
-async function getEligibleWinnerIds(conn, groupId) {
-  try {
-    console.log('Getting eligible winner IDs for group:', groupId);
-    
-    // Get all previous winners from this group
-    const [previousWinners] = await conn.query(
-      `SELECT DISTINCT winner_id FROM equb_rounds WHERE group_id = ? AND winner_id IS NOT NULL`,
+async function getEligibleWinnerIds(conn, groupId, roundId = null) {
+  const [previousWinners] = await conn.query(
+    `SELECT DISTINCT winner_id
+     FROM equb_rounds
+     WHERE group_id = ? AND winner_id IS NOT NULL`,
+    [groupId]
+  );
+  const previousWinnerIds = new Set(previousWinners.map((r) => String(r.winner_id)));
+
+  let paidRows;
+  if (roundId) {
+    // Authoritative check: member completed payment for this exact round
+    [paidRows] = await conn.query(
+      `SELECT DISTINCT gm.user_id
+       FROM group_members gm
+       JOIN payments p
+         ON p.group_id = gm.group_id
+        AND p.payer_id = gm.user_id
+        AND p.round_id = ?
+        AND p.status = 'completed'
+       WHERE gm.group_id = ?`,
+      [roundId, groupId]
+    );
+  } else {
+    [paidRows] = await conn.query(
+      `SELECT user_id
+       FROM group_members
+       WHERE group_id = ? AND has_received_payout = 0`,
       [groupId]
     );
-    const previousWinnerIdsStr = previousWinners.map(r => String(r.winner_id));
-    
-    // Get all members who have paid for the current round
-    // Try to use has_paid_current_round if column exists
-    let rows;
-    try {
-      [rows] = await conn.query(
-        `SELECT user_id FROM group_members WHERE group_id = ? AND has_paid_current_round = 1`,
-        [groupId]
-      );
-    } catch (err) {
-      // Fallback: use payment status
-      [rows] = await conn.query(
-        `SELECT DISTINCT payer_id as user_id FROM payments WHERE group_id = ? AND status = 'completed'`,
-        [groupId]
-      );
-    }
-    
-    // Filter out members who already won in previous rounds
-    const eligibleIds = rows
-      .filter(r => !previousWinnerIdsStr.includes(String(r.user_id)))
-      .map(r => r.user_id);
-      
-    console.log('Eligible winner IDs:', eligibleIds);
-    return eligibleIds;
-  } catch (error) {
-    console.error('Error in getEligibleWinnerIds:', error);
-    throw error;
   }
+
+  return paidRows
+    .filter((r) => !previousWinnerIds.has(String(r.user_id)))
+    .map((r) => r.user_id);
 }
 
 async function selectWinnerForRound(
@@ -291,50 +316,22 @@ async function selectWinnerForRound(
     throw error;
   }
 
-  // Check if all members have paid for current round
-  // Check if column exists first
-  const [columnCheck] = await conn.query(
-    `SELECT COUNT(*) as count
-     FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE()
-     AND TABLE_NAME = 'group_members'
-     AND COLUMN_NAME = 'has_paid_current_round'`
+  // Authoritative check against payments for this exact round
+  const [memberPaymentStatus] = await conn.query(
+    `SELECT
+       COUNT(DISTINCT gm.user_id) AS total_members,
+       COUNT(DISTINCT CASE WHEN p.status = 'completed' THEN gm.user_id END) AS paid_members
+     FROM group_members gm
+     LEFT JOIN payments p
+       ON p.payer_id = gm.user_id
+      AND p.group_id = gm.group_id
+      AND p.round_id = ?
+     WHERE gm.group_id = ?`,
+    [round.id, groupId]
   );
 
-  const columnExists = columnCheck[0].count > 0;
-  console.log('has_paid_current_round column exists:', columnExists);
-
-  let memberPaymentStatus;
-  if (columnExists) {
-    [memberPaymentStatus] = await conn.query(
-      `SELECT
-         COUNT(*) AS total_members,
-         SUM(CASE WHEN gm.has_paid_current_round = 1 THEN 1 ELSE 0 END) AS paid_members
-       FROM group_members gm
-       WHERE gm.group_id = ?`,
-      [groupId]
-    );
-  } else {
-    // Fallback: use payment status instead
-    console.log('Using payment status fallback for member payment check');
-    [memberPaymentStatus] = await conn.query(
-      `SELECT
-         COUNT(DISTINCT gm.user_id) AS total_members,
-         COUNT(DISTINCT CASE WHEN p.status = 'completed' THEN gm.user_id END) AS paid_members
-       FROM group_members gm
-       LEFT JOIN payments p ON p.payer_id = gm.user_id AND p.group_id = gm.group_id
-       WHERE gm.group_id = ?`,
-      [groupId]
-    );
-  }
-
-  const totalMembers = Number(memberPaymentStatus[0].total_members || 0);
-  const paidMembers = Number(memberPaymentStatus[0].paid_members || 0);
-
-  console.log('Payment status check:');
-  console.log('- Total members:', totalMembers);
-  console.log('- Paid members:', paidMembers);
-  console.log('- All members paid check:', totalMembers > 0 && paidMembers === totalMembers);
+  const totalMembers = Number(memberPaymentStatus[0]?.total_members || 0);
+  const paidMembers = Number(memberPaymentStatus[0]?.paid_members || 0);
 
   if (totalMembers === 0 || paidMembers < totalMembers) {
     const error = new Error("All members must complete payment before selecting a winner");
@@ -342,9 +339,8 @@ async function selectWinnerForRound(
     throw error;
   }
 
-  const eligibleWinnerIds = await getEligibleWinnerIds(conn, groupId);
-  console.log('Eligible winner IDs:', eligibleWinnerIds);
-  
+  const eligibleWinnerIds = await getEligibleWinnerIds(conn, groupId, round.id);
+
   if (!eligibleWinnerIds.length) {
     const error = new Error("All group members have already received a payout");
     error.status = 400;
@@ -355,9 +351,6 @@ async function selectWinnerForRound(
   let method = selectionMethod;
 
   if (winnerId) {
-    console.log('Manual winner selection - recipient ID:', winnerId);
-    console.log('Is recipient eligible:', eligibleWinnerIds.includes(Number(winnerId)));
-    
     if (!eligibleWinnerIds.includes(Number(winnerId))) {
       const error = new Error("Selected user is not eligible for this round");
       error.status = 400;
@@ -368,7 +361,6 @@ async function selectWinnerForRound(
     const randomIndex = Math.floor(Math.random() * eligibleWinnerIds.length);
     winnerId = eligibleWinnerIds[randomIndex];
     method = selectionMethod === "auto" ? "auto" : "random";
-    console.log('Random winner selected - ID:', winnerId, 'Index:', randomIndex);
   }
 
   const amount = Number(group.contribution_amount) * Number(group.member_count || group.current_members || 0);
@@ -436,24 +428,24 @@ async function sendRoundReminders(conn, groupId, adminUserId) {
     [groupId, round.id]
   );
 
-  for (const payment of pendingPayments) {
-    await createNotification(conn, {
-      userId: payment.payer_id,
-      title: "Payment reminder",
-      message: `Your round ${round.round_number} contribution for ${payment.group_name} is still pending.`,
-      type: "payment_due",
-      relatedGroupId: groupId,
-      relatedPaymentId: payment.id,
-    });
-  }
+  const notifications = pendingPayments.map((payment) => ({
+    userId: payment.payer_id,
+    title: "Payment reminder",
+    message: `Your round ${round.round_number} contribution for ${payment.group_name} is still pending.`,
+    type: "payment_due",
+    relatedGroupId: groupId,
+    relatedPaymentId: payment.id,
+  }));
 
-  await createNotification(conn, {
+  notifications.push({
     userId: adminUserId,
     title: "Reminders sent",
     message: `${pendingPayments.length} reminder notification(s) were sent for round ${round.round_number}.`,
     type: "group_update",
     relatedGroupId: groupId,
   });
+
+  await createNotificationsBatch(conn, notifications);
 
   return pendingPayments.length;
 }
@@ -491,6 +483,18 @@ async function closeCurrentRound(conn, { groupId, adminUserId }) {
     [round.id]
   );
 
+  // Reset per-round payment flag so Round N+1 starts clean
+  try {
+    await conn.query(
+      "UPDATE group_members SET has_paid_current_round = 0 WHERE group_id = ?",
+      [groupId]
+    );
+  } catch (err) {
+    if (!err.message.includes("Unknown column")) {
+      throw err;
+    }
+  }
+
   await createNotification(conn, {
     userId: adminUserId,
     title: "Round closed",
@@ -499,9 +503,16 @@ async function closeCurrentRound(conn, { groupId, adminUserId }) {
     relatedGroupId: groupId,
   });
 
-  const eligibleWinnerIds = await getEligibleWinnerIds(conn, groupId);
+  const [remainingRows] = await conn.query(
+    `SELECT COUNT(*) AS remaining_count
+     FROM group_members
+     WHERE group_id = ? AND has_received_payout = 0`,
+    [groupId]
+  );
+  const remainingMembers = Number(remainingRows[0]?.remaining_count || 0);
+
   if (
-    !eligibleWinnerIds.length ||
+    remainingMembers === 0 ||
     Number(round.round_number) >= Number(group.cycle_total_rounds || group.member_count || 0)
   ) {
     await conn.query("UPDATE equb_groups SET status = 'completed' WHERE id = ?", [groupId]);
@@ -516,7 +527,6 @@ async function closeCurrentRound(conn, { groupId, adminUserId }) {
   );
 
   const nextRound = await createRound(conn, group, round.round_number + 1);
-
 
   return {
     closedRound: round,
@@ -542,6 +552,7 @@ module.exports = {
   buildTransactionReference,
   createNotification,
   createNotificationsForUsers,
+  createNotificationsBatch,
   createRound,
   ensureCycleTotalRounds,
   ensureRoundPaymentsForMembers,

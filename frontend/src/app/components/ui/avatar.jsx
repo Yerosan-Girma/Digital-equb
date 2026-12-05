@@ -21,12 +21,14 @@ function Avatar({
 
 function AvatarImage({
   className,
+  referrerPolicy = "no-referrer",
   ...props
 }) {
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
-      className={cn("aspect-square size-full", className)}
+      referrerPolicy={referrerPolicy}
+      className={cn("aspect-square size-full object-cover", className)}
       {...props} />);
 
 

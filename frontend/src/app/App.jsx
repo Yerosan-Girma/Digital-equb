@@ -1,19 +1,25 @@
+import { lazy, Suspense } from "react";
 import { RouterProvider } from "react-router-dom";
-import { GoogleOAuthProvider } from "@react-oauth/google";
 import { router } from "./routes";
 import { AuthProvider } from "./providers/AuthProvider";
+import { I18nProvider } from "./providers/I18nProvider";
 import ErrorBoundary from "./components/ErrorBoundary";
 
-export default function App() {
-  const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
+const Toaster = lazy(() =>
+  import("./components/ui/sonner").then((m) => ({ default: m.Toaster }))
+);
 
+export default function App() {
   return (
     <ErrorBoundary>
-      <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+      <I18nProvider>
         <AuthProvider>
           <RouterProvider router={router} />
+          <Suspense fallback={null}>
+            <Toaster position="bottom-right" richColors closeButton />
+          </Suspense>
         </AuthProvider>
-      </GoogleOAuthProvider>
+      </I18nProvider>
     </ErrorBoundary>
   );
 }
