@@ -22,6 +22,7 @@ import { useAuth } from '../../providers/AuthProvider';
 import { useI18n } from '../../providers/I18nProvider';
 import { useDebounce } from '../../hooks/useDebounce';
 import { formatDateTime } from '../../lib/format';
+import { buildAdminListParams, getAdminListPageCount } from '../../lib/adminList';
 import {
   Dialog,
   DialogContent,
@@ -52,12 +53,13 @@ const AuditLogs = () => {
       setLoading(true);
       setError('');
 
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: '20',
+      const params = buildAdminListParams({
+        page,
+        limit: 20,
+        search: debouncedSearch,
+        filter: actionFilter,
+        filterParam: 'action_type',
       });
-      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
-      if (actionFilter !== 'all') params.set('action_type', actionFilter);
 
       const response = await apiRequest(`/api/admin/audit-logs?${params.toString()}`, {
         token: token || undefined,
@@ -67,7 +69,7 @@ const AuditLogs = () => {
 
       if (response.success) {
         setAuditLogs(response.data.logs || []);
-        setTotalPages(Math.max(1, response.data.pagination?.pages || 1));
+        setTotalPages(getAdminListPageCount(response.data.pagination));
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
