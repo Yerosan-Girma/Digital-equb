@@ -23,7 +23,8 @@ class DatabaseMigrator {
         'migration_v2.sql',  // Version 2 changes
         'migration_v3.sql',  // Version 3 changes
         'migration_v4.sql',  // Version 4 changes
-        'migration_v5.sql'   // Version 5 changes (RBAC system)
+        'migration_v5.sql',  // Version 5 changes (RBAC system)
+        'migration_v6.sql'   // Version 6 changes (Data integrity constraints)
       ];
       
       // Check if we need to force re-run schema.sql (if RBAC tables missing)

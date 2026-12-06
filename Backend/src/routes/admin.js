@@ -12,50 +12,98 @@ router.use(authenticate);
 router.use(requireAdmin);
 router.use(adminRateLimit);
 
-async function verifyAdminAction(req, res) {
-  const [adminRows] = await pool.execute(
-    'SELECT password_hash FROM users WHERE id = ?',
-    [req.user.id]
-  );
+/**
+ * Categorize admin actions as high-risk or low-risk
+ * High-risk actions require password verification
+ */
+function isHighRiskAction(actionType, targetType) {
+  const highRiskActions = [
+    'user_ban',          // Deactivate/ban user
+    'user_unban',        // Reactivate user (also high-risk)
+    'user_delete',       // Delete user
+    'role_assign',       // Assign admin role
+    'role_remove',       // Remove admin role
+    'payment_refund',    // Refund payment
+    'group_delete',      // Delete group
+    'payout_cancel'      // Cancel payout
+  ];
+  
+  return highRiskActions.includes(`${actionType}_${targetType}`);
+}
 
-  if (adminRows.length === 0) {
-    res.status(404).json({
-      success: false,
-      message: 'Admin user not found'
-    });
-    return false;
-  }
-
-  const passwordHash = adminRows[0].password_hash;
-
-  // Allow action when admin account has no local password hash (e.g. OAuth-only account).
-  if (!passwordHash) {
-    return true;
-  }
-
-  const { password } = req.body || {};
-  // Password confirmation is optional for admin actions in dashboard flows.
-  // If provided, we validate it; if omitted, we still allow the action.
-  if (!password) {
-    return true;
-  }
-
-  let isValidPassword = false;
+/**
+ * Verify admin password for high-risk operations
+ * Returns: { valid: boolean, error?: string }
+ */
+async function verifyAdminPassword(adminId, providedPassword) {
   try {
-    isValidPassword = await bcrypt.compare(password, passwordHash);
+    const [adminRows] = await pool.execute(
+      'SELECT password_hash FROM users WHERE id = ? AND is_active = 1',
+      [adminId]
+    );
+
+    if (adminRows.length === 0) {
+      return { valid: false, error: 'Admin user not found or inactive' };
+    }
+
+    const passwordHash = adminRows[0].password_hash;
+
+    // Allow action when admin account has no local password hash (e.g. OAuth-only account)
+    // This is acceptable because OAuth accounts are equally secure
+    if (!passwordHash) {
+      return { valid: true };
+    }
+
+    // For OAuth-only accounts without local password, password is not required
+    if (!providedPassword) {
+      return { valid: false, error: 'Password is required for high-risk operations' };
+    }
+
+    let isValidPassword = false;
+    try {
+      isValidPassword = await bcrypt.compare(providedPassword, passwordHash);
+    } catch (error) {
+      return { valid: false, error: 'Password verification failed' };
+    }
+
+    if (!isValidPassword) {
+      return { valid: false, error: 'Invalid password' };
+    }
+
+    return { valid: true };
   } catch (error) {
-    isValidPassword = false;
+    console.error('Password verification error:', error);
+    return { valid: false, error: 'An error occurred during verification' };
   }
+}
 
-  if (!isValidPassword) {
-    res.status(401).json({
-      success: false,
-      message: 'Invalid password'
-    });
-    return false;
-  }
+/**
+ * Middleware factory to require password for high-risk admin actions
+ * Usage: router.put('/users/:id/ban', requirePasswordForHighRisk('ban', 'user'), handler)
+ */
+function requirePasswordForHighRisk(actionType, targetType) {
+  return async (req, res, next) => {
+    if (!isHighRiskAction(actionType, targetType)) {
+      // Low-risk action, skip password check
+      return next();
+    }
 
-  return true;
+    // High-risk action, require password verification
+    const { password } = req.body || {};
+    
+    const result = await verifyAdminPassword(req.user.id, password);
+    
+    if (!result.valid) {
+      return res.status(401).json({
+        success: false,
+        message: result.error || 'Password verification failed',
+        requiresPassword: true
+      });
+    }
+
+    // Password verified, proceed
+    next();
+  };
 }
 
 async function safeCreateNotification(userId, title, message, type = 'system') {
@@ -327,11 +375,11 @@ router.put('/users/:id',
  */
 router.post('/users/:id/ban',
   requirePermission('users.ban'),
+  requirePasswordForHighRisk('ban', 'user'),
   auditLog('user_ban', 'user', (req) => req.params.id),
   async (req, res) => {
     try {
       const { id } = req.params;
-      if (!(await verifyAdminAction(req, res))) return;
       
       // Check if user exists
       const [userRows] = await pool.execute(
@@ -375,11 +423,12 @@ router.post('/users/:id/ban',
 
 /**
  * POST /api/admin/users/:id/unban
- * Unban a user
+ * Unban a user (requires password confirmation)
  * Requires: users.ban permission
  */
 router.post('/users/:id/unban',
   requirePermission('users.ban'),
+  requirePasswordForHighRisk('unban', 'user'),
   auditLog('user_unban', 'user', (req) => req.params.id),
   async (req, res) => {
     try {
@@ -432,11 +481,11 @@ router.post('/users/:id/unban',
  */
 router.delete('/users/:id',
   requirePermission('users.delete'),
+  requirePasswordForHighRisk('delete', 'user'),
   auditLog('user_delete', 'user', (req) => req.params.id),
   async (req, res) => {
     try {
       const { id } = req.params;
-      if (!(await verifyAdminAction(req, res))) return;
 
       // Check if user exists
       const [userRows] = await pool.execute(
@@ -1627,13 +1676,19 @@ router.delete('/payments/:id',
  * Requires: payments.refund permission
  */
 router.post('/payments/:id/refund',
+/**
+ * POST /api/admin/payments/:id/refund
+ * Refund a payment (requires password confirmation)
+ * Requires: payments.refund permission
+ */
+router.post('/payments/:id/refund',
   requirePermission('payments.refund'),
+  requirePasswordForHighRisk('refund', 'payment'),
   auditLog('payment_refund', 'payment', (req) => req.params.id),
   async (req, res) => {
     try {
       const { id } = req.params;
       const { reason } = req.body;
-      if (!(await verifyAdminAction(req, res))) return;
       
       if (!reason || reason.trim().length < 10) {
         return res.status(400).json({ 
@@ -1688,6 +1743,7 @@ router.post('/payments/:id/refund',
       });
     }
   }
+);
 );
 
 /**

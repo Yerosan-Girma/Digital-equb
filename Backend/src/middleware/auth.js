@@ -127,6 +127,15 @@ const authenticate = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'User account is not active' });
     }
 
+    // SECURITY FIX: Check if user is active before allowing API access
+    // This prevents inactive users from using old tokens to access the API
+    if (result.user.is_active === 0) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Your account has been deactivated. Please contact support.' 
+      });
+    }
+
     req.user = {
       ...decoded,
       id: result.user.id,
