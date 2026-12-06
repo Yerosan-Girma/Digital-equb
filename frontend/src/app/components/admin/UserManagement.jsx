@@ -40,6 +40,7 @@ import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../providers/AuthProvider';
 import { useDebounce } from '../../hooks/useDebounce';
 import { formatDate } from '../../lib/format';
+import { buildAdminListParams, getAdminListPageCount } from '../../lib/adminList';
 import {
   Dialog,
   DialogContent,
@@ -78,12 +79,12 @@ const UserManagement = () => {
       setLoading(true);
       setError('');
 
-      const params = new URLSearchParams({
-        page: String(page),
-        limit: '10',
+      const params = buildAdminListParams({
+        page,
+        limit: 10,
+        search: debouncedSearch,
+        filter: statusFilter,
       });
-      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
-      if (statusFilter !== 'all') params.set('status', statusFilter);
 
       const response = await apiRequest(`/api/admin/users?${params.toString()}`, {
         token: token || undefined,
@@ -93,7 +94,7 @@ const UserManagement = () => {
 
       if (response.success) {
         setUsers(response.data.users || []);
-        setTotalPages(Math.max(1, response.data.pagination?.pages || 1));
+        setTotalPages(getAdminListPageCount(response.data.pagination));
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
