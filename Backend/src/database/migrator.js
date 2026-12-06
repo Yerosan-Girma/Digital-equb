@@ -14,19 +14,12 @@ class DatabaseMigrator {
       // Create migrations tracking table first
       await this.createMigrationsTable();
       
-      // Define migration files in order (your existing files)
-      const migrationFiles = [
-        'schema.sql',        // Creates all tables
-        ...(process.env.NODE_ENV === 'production' && process.env.RUN_SEED_DATA !== 'true'
-          ? []
-          : ['seed.sql']),   // Destructive sample data; never run in production unless explicit
-        'migration_v2.sql',  // Version 2 changes
-        'migration_v3.sql',  // Version 3 changes
-        'migration_v4.sql',  // Version 4 changes
-        'migration_v5.sql',  // Version 5 changes (RBAC system)
-        'migration_v6.sql'   // Version 6 changes (Data integrity constraints)
-      ];
-      
+      const migrationFiles = this.getMigrationFiles();
+
+      if (process.env.RUN_MIGRATION_V6 !== 'true') {
+        console.log('Skipping migration_v6.sql (set RUN_MIGRATION_V6=true only after verifying existing data is safe)');
+      }
+
       // Check if we need to force re-run schema.sql (if RBAC tables missing)
       const [existingSchema] = await pool.execute(
         'SELECT id FROM migrations WHERE filename = ?',
@@ -54,6 +47,20 @@ class DatabaseMigrator {
       console.error('Migration failed:', error.message);
       throw error;
     }
+  }
+
+  static getMigrationFiles() {
+    return [
+      'schema.sql',        // Creates all tables
+      ...(process.env.NODE_ENV === 'production' && process.env.RUN_SEED_DATA !== 'true'
+        ? []
+        : ['seed.sql']),   // Destructive sample data; never run in production unless explicit
+      'migration_v2.sql',  // Version 2 changes
+      'migration_v3.sql',  // Version 3 changes
+      'migration_v4.sql',  // Version 4 changes
+      'migration_v5.sql',  // Version 5 changes (RBAC system)
+      ...(process.env.RUN_MIGRATION_V6 === 'true' ? ['migration_v6.sql'] : [])
+    ];
   }
   
   /**

@@ -43,6 +43,10 @@ PORT=5000
 NODE_ENV=development
 ```
 
+### Migration v6
+
+`migration_v6.sql` is skipped by default so existing databases with legacy timestamp values can start without this data-integrity migration. Before enabling it, verify that all existing rows satisfy its `NOT NULL` and check constraints; the migration does not repair or backfill invalid data. Only then set `RUN_MIGRATION_V6=true` in the deployment environment and restart the service. When the variable is unset or any value other than `true`, startup logs that v6 was skipped. If enabled and a statement fails, the migration error is still surfaced and startup stops.
+
 ## Installation
 
 ```bash
