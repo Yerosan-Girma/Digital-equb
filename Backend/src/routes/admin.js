@@ -1672,12 +1672,6 @@ router.delete('/payments/:id',
 
 /**
  * POST /api/admin/payments/:id/refund
- * Process refund (requires password confirmation)
- * Requires: payments.refund permission
- */
-router.post('/payments/:id/refund',
-/**
- * POST /api/admin/payments/:id/refund
  * Refund a payment (requires password confirmation)
  * Requires: payments.refund permission
  */
@@ -1743,7 +1737,6 @@ router.post('/payments/:id/refund',
       });
     }
   }
-);
 );
 
 /**
